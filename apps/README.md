@@ -12,7 +12,7 @@ Set `APP_ENV=beta` and select a simulator with `IOS_UDID`. The default build is 
 
 The WebKit investigation used a 3.7.7 (195) simulator build from frontend commit `b73f94c397d22c75a7c6267b15b456c587b33880`. On the iOS 26.3 simulator, Google reCAPTCHA iOS SDK 18.9.1 crashed when Login opened. Updating the native SDK to 18.10.0-beta01 let the buyer sign in with Beta’s `enable_mobile_captcha` switch on. That prerelease dependency was specific to the investigation build.
 
-The December 1, 2026 Beta and Local simulator builds use frontend commit `3fba4224d33396ff193c9377c8a07e03a845bba4`, Xcode 27.2, and the repo's locked native reCAPTCHA 18.9.1. The earlier Beta binary is archived at `apps/Showpass-Beta-Simulator-3.7.7-195-webkit-baseline.app`.
+The default Beta simulator app uses frontend commit `3fba4224d33396ff193c9377c8a07e03a845bba4`, Xcode 27.2, and native reCAPTCHA `18.10.0-beta01`. It has the same JavaScript bundle and the same 227 other resolved pod versions as the December 1 build. The December 1 Beta app with reCAPTCHA 18.9.1 is preserved at `apps/Showpass-Beta-Simulator-3.7.7-195-3fba4224d-recaptcha-18.9.1.app`. The earlier WebKit investigation build is preserved at `apps/Showpass-Beta-Simulator-3.7.7-195-webkit-baseline.app`.
 
 ### Showpass Local
 
@@ -59,7 +59,8 @@ Use a separate, clean frontend checkout. The build sets the Beta version locally
 git clone --branch develop https://github.com/showpass/showpass-frontend.git ../showpass-frontend
 export FRONTEND_ROOT="${FRONTEND_ROOT:-$(cd ../showpass-frontend && pwd)}"
 cd "$FRONTEND_ROOT"
-git switch --detach b73f94c397d22c75a7c6267b15b456c587b33880
+export FRONTEND_REVISION=3fba4224d33396ff193c9377c8a07e03a845bba4
+git switch --detach "$FRONTEND_REVISION"
 git rev-parse --short HEAD
 nvm install
 nvm use
@@ -81,9 +82,13 @@ keys.public.VERSION_NUMBER = process.env.MOBILE_VERSION_NUMBER;
 keys.public.BUILD_NUMBER = process.env.MOBILE_BUILD_NUMBER;
 fs.writeFileSync(path, `${JSON.stringify(keys, null, 2)}\n`);
 JS
-SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD=true pnpm mobile:build:beta
-python3 "$APPIUM_ROOT/scripts/ios-simulator/prepare-recaptcha.py" "$FRONTEND_ROOT"
+SKIP_POD_INSTALL=1 SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD=true pnpm mobile:build:beta
+python3 "$APPIUM_ROOT/scripts/ios-simulator/prepare-recaptcha.py" "$FRONTEND_ROOT" --source-commit "$FRONTEND_REVISION"
 cd packages/mobile
+(
+  cd ios
+  KEYSFILE=packages/mobile/keys.beta.json node ../../../node_modules/react-native-keys/keysIOS.js
+)
 ```
 
 The Python step applies the native SDK update in the disposable checkout. It verifies the checksums of Google's source and binary archives, pins both native pods, and checks every resolved pod version against the frontend lockfile. Run it after the normal Beta dependency preparation.
@@ -108,8 +113,7 @@ SITE_URL=https://beta.showpass.com/ SHOWPASS_API_URL=https://beta.showpass.com/ 
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath fastlane/releases/ios/beta-build \
   -jobs 2 \
-  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES IPHONEOS_DEPLOYMENT_TARGET=16.0 \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- build
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES IPHONEOS_DEPLOYMENT_TARGET=16.0 build
 export BUILT_APP="$PWD/fastlane/releases/ios/beta-build/Build/Products/Beta-iphonesimulator/mobile.app"
 ```
 

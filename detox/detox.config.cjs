@@ -13,6 +13,7 @@ const { verifyIosAppBuild } = loadTypeScript('../config/ios-app-build.ts', __fil
 const udid = requiredSetting('IOS_UDID', 'Detox on iOS');
 const binaryPath = resolve(__dirname, '..', iosAppPath);
 verifyIosAppBuild({ udid, appPath: binaryPath });
+verifyIosAppBuild({ udid });
 
 /** @type {Detox.DetoxConfig} */
 const config = {

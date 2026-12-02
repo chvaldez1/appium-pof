@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { appEnvironment, requireBetaEnvironment } from '@config/environments.ts';
 import { e2eSpecs } from '@config/specs.ts';
-import { getPurchaseItems, listPurchaseInvoices } from '@purchase/invoices.ts';
+import { getPurchaseItems, listPurchaseInvoices, signInForInvoiceReads } from '@purchase/invoices.ts';
 import { assertPurchaseItem, selectVerifiedInvoice, waitForIssuedTicket } from '@purchase/verify.ts';
 import { adultTicketPurchase } from '@test-data/purchase-scenario.ts';
 import { purchaseRunDirectory, readPurchaseRunMarker, writePurchaseResult } from '@purchase/artifacts.ts';
@@ -43,9 +43,13 @@ if (
   mode !== 'public-login' &&
   mode !== 'native-login' &&
   mode !== 'dashboard' &&
-  mode !== 'recover-public'
+  mode !== 'pos-purchase' &&
+  mode !== 'recover-public' &&
+  mode !== 'recover-pos'
 ) {
-  throw new Error('Choose public-guest, public-login, native-login, dashboard, or recover-public.');
+  throw new Error(
+    'Choose public-guest, public-login, native-login, dashboard, pos-purchase, recover-public, or recover-pos.',
+  );
 }
 const organizerAccount = () =>
   resolveOrganizerAccount(process.env, () => {
@@ -54,7 +58,7 @@ const organizerAccount = () =>
     );
     return readFixture('organizers', adultTicketPurchase.organizerFixture);
   });
-if (mode === 'recover-public') {
+if (mode === 'recover-public' || mode === 'recover-pos') {
   requireBetaEnvironment('order recovery');
   const runTag = process.argv[3];
   if (!runTag) throw new Error('Pass the exact appium-<timestamp> purchase run tag.');
@@ -62,18 +66,21 @@ if (mode === 'recover-public') {
   if (!marker) {
     throw new Error(`No recovery marker exists for ${runTag}; no purchase can be attributed to this run.`);
   }
-  const credentials = organizerAccount();
-  const invoices = await listPurchaseInvoices(marker.email, credentials);
+  const request = await signInForInvoiceReads(organizerAccount());
+  const invoices = await listPurchaseInvoices(adultTicketPurchase.venueId, marker.email, request);
   const verified = selectVerifiedInvoice(invoices, {
     email: marker.email,
     createdAfter: new Date(marker.startedAt),
-    expectedSource: adultTicketPurchase.expectedPublicSource,
+    expectedSource:
+      mode === 'recover-pos'
+        ? adultTicketPurchase.expectedMobileBoxOfficeSource
+        : adultTicketPurchase.expectedPublicSource,
     scenario: adultTicketPurchase,
   });
   if (!verified) throw new Error('The exact Appium order did not pass invoice verification.');
-  const items = await getPurchaseItems(verified, credentials);
+  const items = await getPurchaseItems(verified, request);
   assertPurchaseItem(items, adultTicketPurchase);
-  await waitForIssuedTicket(verified, credentials, adultTicketPurchase);
+  await waitForIssuedTicket(verified, adultTicketPurchase, request);
   const result = {
     transactionId: verified.transaction_id,
     venueId: verified.venue_id,
@@ -94,18 +101,22 @@ if (mode === 'recover-public') {
 
 const runner = process.argv[3] ?? 'appium';
 if (runner !== 'appium' && runner !== 'detox') throw new Error('Choose appium or detox.');
-const checkoutMode = mode === 'public-guest' ? 'guest' : mode === 'public-login' ? 'login' : undefined;
+const checkoutMode =
+  mode === 'public-guest' || mode === 'pos-purchase'
+    ? 'guest'
+    : mode === 'public-login'
+      ? 'login'
+      : undefined;
 const runTag = process.env.PUBLIC_RUN_TAG ?? `appium-${Date.now()}`;
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   TARGET: 'ios-app',
   PURCHASE_RUN: checkoutMode ? '1' : '0',
-  ORGANIZER_NAVIGATION_RUN: mode === 'dashboard' ? '1' : '0',
-  RESET_APP: process.env.RESET_APP ?? (checkoutMode ? '1' : '0'),
+  ORGANIZER_NAVIGATION_RUN: mode === 'dashboard' || mode === 'pos-purchase' ? '1' : '0',
 };
 
 if (checkoutMode) {
-  requireBetaEnvironment('public test-mode purchases');
+  requireBetaEnvironment('test-mode purchases');
   const organizer = organizerAccount();
   Object.assign(env, {
     SHOWPASS_ORGANIZER_EMAIL: organizer.userEmail,
@@ -119,6 +130,12 @@ if (checkoutMode) {
       PUBLIC_GUEST_EMAIL: guest.email,
       PUBLIC_GUEST_NAME: guest.name,
       PUBLIC_GUEST_PHONE: guest.phone,
+    });
+  } else if (!env.PUBLIC_CUSTOMER_EMAIL && !env.PUBLIC_CUSTOMER_PASSWORD) {
+    const buyer = customer();
+    Object.assign(env, {
+      PUBLIC_CUSTOMER_EMAIL: buyer.userEmail,
+      PUBLIC_CUSTOMER_PASSWORD: buyer.userPassword,
     });
   }
   readPublicPurchaseInputs(checkoutMode, env);
@@ -153,6 +170,10 @@ const paths = {
   },
   'native-login': { appium: e2eSpecs.qaSignIn, detox: 'tests/native/auth/ios/native-sign-in.test.cjs' },
   dashboard: { appium: e2eSpecs.organizerNavigation, detox: 'tests/native/organizer/ios/dashboard.test.cjs' },
+  'pos-purchase': {
+    appium: e2eSpecs.pointOfSalePurchase,
+    detox: 'tests/native/organizer/ios/point-of-sale-purchase.test.cjs',
+  },
 };
 const spec = paths[mode][runner];
 const child =

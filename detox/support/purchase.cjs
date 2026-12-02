@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const { by, expect, web } = require('detox');
 const { setTimeout: delay } = require('node:timers/promises');
 const { openEvent, eventWebView } = require('@detox/event.cjs');
-const { fillPrivate } = require('@detox/native.cjs');
 const { projectModule } = require('@detox/project.cjs');
 const { buyTickets } = require('@test-data/event-webview.json');
 /** @type {typeof import('@config/test-settings.ts')} */
@@ -10,8 +9,19 @@ const { timeoutMs, pollIntervalMs } = projectModule('@config/test-settings.ts');
 /** @type {typeof import('@test-data/purchase-scenario.ts')} */
 const { expectedCardTotalText } = projectModule('@test-data/purchase-scenario.ts');
 /** @type {typeof import('@purchase/checkout.ts')} */
-const { advanceToPayment, checkoutContinue, checkoutProgress, checkoutStep } =
-  projectModule('@purchase/checkout.ts');
+const {
+  advanceToPayment,
+  checkoutCardholder,
+  checkoutCardMethod,
+  checkoutContinue,
+  checkoutProgress,
+  checkoutStep,
+  checkoutTermsCheckbox,
+  checkoutTermsLink,
+  guestCheckoutSelectors,
+  refundProtectionOptOut,
+  refundProtectionSection,
+} = projectModule('@purchase/checkout.ts');
 
 const page = web(eventWebView);
 const html = page.element(by.web.tag('html'));
@@ -30,33 +40,39 @@ const testId = (name) => `[data-testid="${name}"]`;
  */
 async function waitForPage(read, description, timeout = timeoutMs.pageLoad) {
   const deadline = Date.now() + timeout;
+  let lastError;
   do {
     try {
       const value = await read();
       if (value !== undefined) return value;
-    } catch {
+    } catch (error) {
       // Views can be replaced during navigation. Retry reads only.
+      lastError = error;
     }
     const remaining = deadline - Date.now();
     if (remaining > 0) await delay(Math.min(remaining, pollIntervalMs.webview));
   } while (Date.now() < deadline);
-  throw new Error(`Timed out waiting for ${description}.`);
+  throw new Error(`Timed out waiting for ${description}.`, { cause: lastError });
 }
 
 /** @param {string} selector @param {string} [label] */
 async function findControl(selector, label = '') {
   const index = await html.runScript(
     (/** @type {HTMLElement} */ root, /** @type {string} */ query, /** @type {string} */ text) =>
-      Array.from(root.querySelectorAll(query)).findIndex(
-        (element) =>
-          element.getClientRects().length > 0 &&
-          getComputedStyle(element).visibility === 'visible' &&
-          !element.matches(':disabled, [aria-disabled="true"]') &&
-          (!text || element.textContent?.trim().toLowerCase() === text.toLowerCase()),
+      String(
+        Array.from(root.querySelectorAll(query)).findIndex(
+          (element) =>
+            element.getClientRects().length > 0 &&
+            getComputedStyle(element).visibility === 'visible' &&
+            !element.matches(':disabled, [aria-disabled="true"]') &&
+            (!text || element.textContent?.trim().toLowerCase() === text.toLowerCase()),
+        ),
       ),
     [selector, label],
   );
-  return index < 0 ? undefined : dom(selector).atIndex(index);
+  const position = Number(index);
+  assert.ok(Number.isInteger(position), 'Detox WebView script did not return a control index.');
+  return position < 0 ? undefined : dom(selector).atIndex(position);
 }
 
 /** @param {string} selector @param {string} [label] */
@@ -71,7 +87,24 @@ async function press(selector, label) {
 
 /** @param {string} selector @param {string} value @param {string} label */
 async function fill(selector, value, label) {
-  await fillPrivate(await control(selector), value, label);
+  const input = await control(selector);
+  try {
+    const status = await input.runScript(
+      (/** @type {HTMLInputElement} */ field, /** @type {string} */ text) => {
+        const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        if (!valueDescriptor?.set) return 'unsupported';
+        field.focus();
+        valueDescriptor.set.call(field, text);
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+        field.blur();
+        return field.value.trim() ? 'filled' : 'empty';
+      },
+      [value],
+    );
+    assert.equal(status, 'filled');
+  } catch {
+    throw new Error(`Could not enter ${label}.`);
+  }
 }
 
 /** @param {string} origin */
@@ -90,14 +123,24 @@ async function waitForBodyText(expected) {
   }, expected);
 }
 
-/** @param {string} label @param {string} value */
-async function fillCardField(label, value) {
+/** @param {'cardNumber' | 'cardExpiry' | 'cardCvc'} name @param {string} label @param {string} value */
+async function fillCardField(name, label, value) {
+  await (await control(testId(`stripe-element-${name}`))).scrollToView();
   const field = page.element(by.web.label(label)).asSecured();
   await waitForPage(async () => {
     await expect(field).toExist();
     return true;
   }, label);
-  await fillPrivate(field, value, label);
+  try {
+    await field.tap();
+  } catch {
+    throw new Error(`Detox could not focus the secure field for ${label}.`);
+  }
+  try {
+    await field.typeText(value, false);
+  } catch {
+    throw new Error(`Detox could not type into the secure field for ${label}.`);
+  }
 }
 
 /** @param {string} selector @param {string} label */
@@ -106,14 +149,14 @@ async function selectAddressOption(selector, label) {
   const selected = await select.runScript(
     (/** @type {HTMLSelectElement} */ element, /** @type {string} */ labelText) => {
       const option = Array.from(element.options).find((candidate) => candidate.text.trim() === labelText);
-      if (!option) return false;
+      if (!option) return 'option missing';
       element.value = option.value;
       element.dispatchEvent(new Event('change', { bubbles: true }));
-      return element.value === option.value;
+      return element.selectedOptions[0]?.text.trim() || 'no option selected';
     },
     [label],
   );
-  assert.equal(selected, true, `Could not select ${label} in the billing form.`);
+  assert.equal(selected, label, `Could not select ${label} in the billing form.`);
 }
 
 /**
@@ -128,38 +171,48 @@ async function preparePublicPurchase(customer, scenario) {
   const ticketRow = `[data-testid^=${JSON.stringify(`${scenario.ticketName}-quantity-`)}]`;
   const selectedQuantity = await control(`${ticketRow} ${quantities}`);
   /** @type {() => Promise<number>} */
-  const selectedTotal = () =>
-    html.runScript(
+  const selectedTotal = async () => {
+    // Detox's iOS bridge omits a bare zero. Read quantity as text to preserve an empty basket.
+    const total = await html.runScript(
       (/** @type {HTMLElement} */ root, /** @type {string} */ query) =>
-        Array.from(root.querySelectorAll(query))
-          .filter((input) => input.getClientRects().length > 0)
-          .reduce((sum, input) => sum + Number(/** @type {HTMLInputElement} */ (input).value), 0),
+        String(
+          Array.from(root.querySelectorAll(query))
+            .filter((input) => input.getClientRects().length > 0)
+            .reduce((sum, input) => sum + Number(/** @type {HTMLInputElement} */ (input).value), 0),
+        ),
       [quantities],
     );
+    const quantity = Number(total);
+    assert.ok(Number.isSafeInteger(quantity), 'Detox WebView did not return the basket quantity.');
+    return quantity;
+  };
   assert.equal(await selectedTotal(), 0, 'Start with an empty basket.');
   for (let count = 0; count < scenario.quantity; count += 1) {
     await press(`${ticketRow} [aria-label="Increment item quantity"]`);
   }
   assert.equal(
-    await selectedQuantity.runScript((/** @type {HTMLInputElement} */ input) => Number(input.value)),
+    Number(await selectedQuantity.runScript((/** @type {HTMLInputElement} */ input) => input.value)),
     scenario.quantity,
   );
   assert.equal(await selectedTotal(), scenario.quantity);
   await press(
-    [testId('cart-summary-footer-checkout-button'), testId('cart-summary-footer-open-checkout-button')].join(
-      ', ',
-    ),
+    [
+      testId('detail-page-modal-checkout'),
+      testId('cart-summary-footer-checkout-button'),
+      testId('cart-summary-footer-open-checkout-button'),
+    ].join(', '),
   );
   await waitForCheckout(new URL(scenario.eventUrl).origin);
   await waitForBodyText(expectedCardTotalText(scenario));
 
   if (customer.mode === 'guest') {
-    await press(testId('continue-as-guest-button'));
-    await fill(testId('full-name-input'), customer.name, 'the guest name');
-    await fill(testId('email-address-input'), customer.email, 'the guest email');
-    await fill('input[placeholder="Phone number"]', customer.phone, 'the guest phone');
-    await press(testId('submit-guest-form-button'));
-    await press(testId('confirm-email-button'));
+    await press(guestCheckoutSelectors.start);
+    await fill(guestCheckoutSelectors.name, customer.name, 'the guest name');
+    await fill(guestCheckoutSelectors.email, customer.email, 'the guest email');
+    await fill(guestCheckoutSelectors.phone, customer.phone, 'the guest phone');
+    await press(guestCheckoutSelectors.continue);
+    const confirmEmail = await control(guestCheckoutSelectors.confirmEmail);
+    await confirmEmail.runScript((/** @type {HTMLButtonElement} */ button) => button.click());
   } else {
     const email = testId('email-address-input');
     const emailLoginButton = await findControl('button', 'Log in with Email');
@@ -187,26 +240,47 @@ async function preparePublicPurchase(customer, scenario) {
     () => press(checkoutContinue),
   );
 
-  const terms = await control(testId('checkout-summary-terms-and-conditions'));
-  const accepted = await terms.runScript((/** @type {HTMLElement} */ link) => {
-    // The terms link and its checkbox are siblings within one event's terms row.
-    let row = link.parentElement;
-    while (row && row !== link.ownerDocument.body) {
-      const checkbox = row.querySelector('input[type="checkbox"]');
-      if (checkbox instanceof HTMLInputElement) {
-        if (!checkbox.checked && !checkbox.disabled) checkbox.click();
-        return checkbox.checked;
-      }
-      row = row.parentElement;
+  await control(checkoutTermsLink);
+  const termsCheckbox = page.element(by.web.xpath(checkoutTermsCheckbox));
+  const termsAccepted = async () =>
+    (await termsCheckbox.runScript((/** @type {HTMLInputElement} */ input) =>
+      input.checked ? 'checked' : 'unchecked',
+    )) === 'checked';
+  if (!(await termsAccepted())) {
+    const termsLabel = page.element(by.web.xpath(`${checkoutTermsCheckbox}/parent::*`));
+    await termsLabel.runScript((/** @type {HTMLElement} */ label) => label.click());
+    await waitForPage(
+      async () => ((await termsAccepted()) ? true : undefined),
+      'the event terms to be accepted',
+    );
+  }
+  const protectionSection = await findControl(refundProtectionSection);
+  if (protectionSection) await protectionSection.scrollToView();
+
+  const paymentReadiness = await waitForPage(async () => {
+    if (
+      (await findControl(checkoutCardholder)) ||
+      (await findControl('button, label, [role="button"]', checkoutCardMethod))
+    ) {
+      return 'card-ready';
     }
-    return false;
-  });
-  assert.ok(accepted, 'The event terms checkbox did not become selected.');
-  await press('button, label, [role="button"]', 'Credit card');
-  await fill(testId('manual-card-entry-name'), scenario.testCard.nameOnCard, 'the cardholder name');
-  await fillCardField('Credit or debit card number', scenario.testCard.number);
-  await fillCardField('Credit or debit card expiration date', scenario.testCard.expiry);
-  await fillCardField('Credit or debit card CVC/CVV', scenario.testCard.cvc);
+    const choice = await html.runScript(refundProtectionOptOut, [refundProtectionSection, false]);
+    return choice === 'available' ? 'offer-ready' : undefined;
+  }, 'the payment method or the option to decline Refund Protection');
+  if (paymentReadiness === 'offer-ready') {
+    assert.equal(
+      await html.runScript(refundProtectionOptOut, [refundProtectionSection, true]),
+      'selected',
+      'The Refund Protection decline option was no longer available.',
+    );
+  }
+  if (!(await findControl(checkoutCardholder))) {
+    await press('button, label, [role="button"]', checkoutCardMethod);
+  }
+  await fill(checkoutCardholder, scenario.testCard.nameOnCard, 'the cardholder name');
+  await fillCardField('cardNumber', 'Credit or debit card number', scenario.testCard.number);
+  await fillCardField('cardExpiry', 'Credit or debit card expiration date', scenario.testCard.expiry);
+  await fillCardField('cardCvc', 'Credit or debit card CVC/CVV', scenario.testCard.cvc);
 
   await press('button', 'Enter address manually');
   const address = scenario.billingAddress;
@@ -220,9 +294,10 @@ async function preparePublicPurchase(customer, scenario) {
 
   await waitForBodyText(`${expectedCardTotalText(scenario)} CAD`);
   const submit = await control(testId('checkout-summary-complete-transaction'));
+  await submit.scrollToView();
   return {
     async submit() {
-      await submit.tap();
+      await submit.runScript((/** @type {HTMLButtonElement} */ button) => button.click());
       return waitForPage(
         async () => {
           const status = await dom(testId('order-status')).getText();

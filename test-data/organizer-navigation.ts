@@ -1,6 +1,13 @@
+export const pointOfSaleDestination = {
+  tile: 'Point of sale',
+  neighbor: 'Check in',
+  screen: 'Point of sale',
+  content: 'Tickets',
+} as const;
+
 export const organizerDestinations = [
   { tile: 'Check in', neighbor: 'Point of sale', screen: 'Select items', content: 'Events' },
-  { tile: 'Point of sale', neighbor: 'Check in', screen: 'Point of sale', content: 'Tickets' },
+  pointOfSaleDestination,
   { tile: 'Manage events', neighbor: 'Event stats', screen: 'Manage events', content: 'Upcoming events' },
   { tile: 'Event stats', neighbor: 'Manage events', screen: 'Event stats', content: 'Upcoming events' },
   { tile: 'Employees', neighbor: 'My stats', screen: 'Manage employees', content: 'All Roles' },

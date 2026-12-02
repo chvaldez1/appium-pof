@@ -1,11 +1,11 @@
 """Prepare the native reCAPTCHA pods in the disposable 3.7.7 (195) simulator checkout."""
 
+import argparse
 import hashlib
 import json
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -40,11 +40,11 @@ def locked_versions(text):
     return dict(re.findall(r"^  - ([^ :(]+) \(([^)]+)\):?$", pods, re.MULTILINE))
 
 
-def prepare(root):
+def prepare(root, source_commit):
     ios = root / "packages/mobile/ios"
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    if commit != SOURCE_COMMIT:
-        raise SystemExit(f"This simulator override was verified with frontend {SOURCE_COMMIT}.")
+    if commit != source_commit:
+        raise SystemExit(f"Expected disposable frontend checkout {source_commit}, found {commit}.")
     bridge = root / "node_modules/@google-cloud/recaptcha-enterprise-react-native"
     if json.loads((bridge / "package.json").read_text())["version"] != "18.9.2":
         raise SystemExit("Expected the 18.9.2 React Native bridge.")
@@ -90,6 +90,8 @@ def prepare(root):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python3 prepare-recaptcha.py /path/to/disposable/showpass-frontend")
-    prepare(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("frontend", type=Path)
+    parser.add_argument("--source-commit", default=SOURCE_COMMIT)
+    args = parser.parse_args()
+    prepare(args.frontend.resolve(), args.source_commit)

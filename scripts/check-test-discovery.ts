@@ -20,5 +20,5 @@ assert.deepEqual([...discovered].sort(), inventory.sort(), 'Every E2E spec must 
 assert.equal(new Set(discovered).size, registered.length, 'The spec registry contains duplicates.');
 assert.ok(discovered.every((path) => !path.includes('/appium/tests/unit/')));
 
-assert.equal(discovered.length, 4, 'The Appium POF needs four scenarios.');
-console.log('WebdriverIO discovered the four Appium POF specs.');
+assert.equal(discovered.length, 5, 'The Appium POF needs five scenarios.');
+console.log('WebdriverIO discovered the five Appium POF specs.');

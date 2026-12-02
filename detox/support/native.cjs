@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
 const { by, element, waitFor } = require('detox');
 const { loginButton, welcomeTitle, emailPlaceholder } = require('@test-data/login-screen.json');
 const { projectModule } = require('@detox/project.cjs');
@@ -22,6 +23,19 @@ async function visible(target) {
 async function tap(target) {
   await waitFor(target).toBeVisible().withTimeout(timeoutMs.uiNavigation);
   await target.tap();
+}
+
+/** @param {Detox.NativeElement} target @param {string} label @param {number} [timeout] */
+async function waitForHittable(target, label, timeout = timeoutMs.uiNavigation) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const attributes = await target.getAttributes().catch(() => null);
+    if (attributes && 'hittable' in attributes && attributes.visible && attributes.hittable) {
+      return attributes;
+    }
+    await delay(250);
+  }
+  throw new Error(`${label} did not become tappable.`);
 }
 
 /** @param {string} placeholder */
@@ -59,6 +73,8 @@ async function submitNativeLogin(email, password) {
 }
 
 async function openBuyerAccount() {
+  const menu = element(by.id('menu-icon-button'));
+  if (await visible(menu)) await tap(menu);
   if (await visible(text('Main menu'))) await tap(text('Explore'));
   await tap(text('Account'));
 }
@@ -75,7 +91,17 @@ async function openSignedOutBuyerLogin() {
     await waitFor(text('Are you sure you want to logout of Showpass?'))
       .toBeVisible()
       .withTimeout(timeoutMs.uiNavigation);
-    await tap(signOut);
+    const buttons = await signOut.getAttributes();
+    if ('elements' in buttons) {
+      const confirmIndex = buttons.elements.findLastIndex(
+        (button) => button.visible && (!('hittable' in button) || button.hittable),
+      );
+      assert.ok(confirmIndex >= 0, 'The Sign out confirmation button is not tappable.');
+      await tap(signOut.atIndex(confirmIndex));
+    } else {
+      await tap(signOut);
+    }
+    await openBuyerAccount();
   }
   await tap(login);
 }
@@ -84,6 +110,7 @@ module.exports = {
   text,
   visible,
   tap,
+  waitForHittable,
   nativeField,
   fillPrivate,
   submitNativeLogin,

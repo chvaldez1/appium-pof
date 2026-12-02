@@ -1,13 +1,14 @@
 # Showpass mobile QA proof of concept
 
-Four iOS scenarios run in both Appium and Detox. Both runners use the same environment profiles, event and account inputs, and purchase verification.
+Five iOS scenarios run in both Appium and Detox.
 
-| Scenario                                | Appium                      | Detox                             |
-| --------------------------------------- | --------------------------- | --------------------------------- |
-| Public ticket purchase as a guest       | `npm run test:public:guest` | `npm run test:detox:public:guest` |
-| Public ticket purchase after signing in | `npm run test:public:login` | `npm run test:detox:public:login` |
-| Native buyer sign-in                    | `npm run test:login`        | `npm run test:detox:login`        |
-| Organizer Dashboard navigation          | `npm run test:dashboard`    | `npm run test:detox:dashboard`    |
+| Scenario                                | Appium                       | Detox                              |
+| --------------------------------------- | ---------------------------- | ---------------------------------- |
+| Public ticket purchase as a guest       | `npm run test:public:guest`  | `npm run test:detox:public:guest`  |
+| Public ticket purchase after signing in | `npm run test:public:login`  | `npm run test:detox:public:login`  |
+| Native buyer sign-in                    | `npm run test:login`         | `npm run test:detox:login`         |
+| Organizer Dashboard navigation          | `npm run test:dashboard`     | `npm run test:detox:dashboard`     |
+| Organizer Point of sale ticket purchase | `npm run test:organizer:pos` | `npm run test:detox:organizer:pos` |
 
 The purchase commands submit a Beta test-mode payment. The [test guide](docs/testing.md) covers accounts, dry runs, and order recovery.
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getPurchaseItems, listPurchaseInvoices } from '@purchase/invoices.ts';
+import { getPurchaseItems, listPurchaseInvoices, signInForInvoiceReads } from '@purchase/invoices.ts';
 import {
   assertPurchaseItem,
   assertRateCard,
@@ -23,14 +23,44 @@ type PreparePurchase = (
   scenario: PurchaseScenario,
 ) => Promise<{ submit: () => Promise<string | undefined> }>;
 
+type PreparePointOfSalePurchase = (
+  customer: Extract<PurchaseCustomer, { mode: 'guest' }>,
+  scenario: PurchaseScenario,
+) => Promise<{ submit: () => Promise<true> }>;
+
 export async function runPublicPurchase(mode: CheckoutMode, prepare: PreparePurchase): Promise<void> {
-  requireBetaEnvironment('the public purchase test');
+  await runPurchase(mode, 'Public checkout', adultTicketPurchase.expectedPublicSource, prepare);
+}
+
+export async function runPointOfSalePurchase(prepare: PreparePointOfSalePurchase): Promise<void> {
+  await runPurchase(
+    'guest',
+    'Mobile Point of Sale',
+    adultTicketPurchase.expectedMobileBoxOfficeSource,
+    (customer, scenario) => {
+      assert.equal(customer.mode, 'guest');
+      return prepare(customer, scenario);
+    },
+  );
+}
+
+async function runPurchase(
+  mode: CheckoutMode,
+  label: string,
+  expectedSource: string,
+  prepare: (
+    customer: PurchaseCustomer,
+    scenario: PurchaseScenario,
+  ) => Promise<{ submit: () => Promise<string | true | undefined> }>,
+): Promise<void> {
+  requireBetaEnvironment(label);
   const scenario = adultTicketPurchase;
   assertRateCard(scenario);
   const { customer, credentials } = readPublicPurchaseInputs(mode);
   const { email } = customer;
   const createdAfter = new Date(Date.now() - invoiceSearchLookbackMs);
-  const existing = await listPurchaseInvoices(email, credentials);
+  const request = await signInForInvoiceReads(credentials);
+  const existing = await listPurchaseInvoices(scenario.venueId, email, request);
   assert.equal(
     existing.filter((invoice) => invoice.email?.toLowerCase() === email.toLowerCase()).length,
     0,
@@ -41,27 +71,27 @@ export async function runPublicPurchase(mode: CheckoutMode, prepare: PreparePurc
   preparePurchaseRun(runTag);
   const prepared = await prepare(customer, scenario);
   if (isPurchaseDryRun()) {
-    console.log('Public checkout: dry run complete; payment was not submitted.');
+    console.log(`${label}: dry run complete; payment was not submitted.`);
     return;
   }
 
   // Kept locally even if payment succeeds but later UI/API verification fails.
   writePurchaseRunMarker({ runTag, email, startedAt: createdAfter.toISOString() });
-  console.log('Public checkout: submitting one test payment.');
-  let transactionId: string | undefined;
+  console.log(`${label}: submitting one test payment.`);
+  let confirmation: string | true | undefined;
   let checkoutError: unknown;
   try {
-    transactionId = await prepared.submit();
+    confirmation = await prepared.submit();
   } catch (error) {
     checkoutError = error;
   }
-  console.log('Public checkout: verifying the saved order and issued ticket.');
+  console.log(`${label}: verifying the saved order and issued ticket.`);
   const invoice = await waitForVerifiedInvoice({
     email,
     createdAfter,
-    expectedSource: scenario.expectedPublicSource,
+    expectedSource,
     scenario,
-    credentials,
+    request,
   });
   const result = {
     transactionId: invoice.transaction_id,
@@ -70,19 +100,15 @@ export async function runPublicPurchase(mode: CheckoutMode, prepare: PreparePurc
     source: invoice.purchase_source_platform,
     cardLast4: invoice.card_last4,
     chargeIdPresent: Boolean(invoice.charge_id),
-    uiConfirmed: transactionId === invoice.transaction_id,
+    uiConfirmed: confirmation === true || confirmation === invoice.transaction_id,
     ticketIssued: false,
   };
   writePurchaseResult(runTag, result);
-  assertPurchaseItem(await getPurchaseItems(invoice, credentials), scenario);
-  await waitForIssuedTicket(invoice, credentials, scenario);
+  assertPurchaseItem(await getPurchaseItems(invoice, request), scenario);
+  await waitForIssuedTicket(invoice, scenario, request);
   result.ticketIssued = true;
   writePurchaseResult(runTag, result);
   if (checkoutError) throw checkoutError;
-  assert.equal(
-    transactionId,
-    invoice.transaction_id,
-    'The order shown in the app must match the saved transaction.',
-  );
-  console.log('Public checkout: order and issued ticket verified.');
+  assert.ok(result.uiConfirmed, 'The app must confirm the saved order.');
+  console.log(`${label}: order and issued ticket verified.`);
 }

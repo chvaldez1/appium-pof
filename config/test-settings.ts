@@ -50,8 +50,6 @@ export const timeoutMs = {
 export const pauseMs = {
   nativeTextCommit: 500,
   checkoutTransition: 1_500,
-  guestForm: 3_000,
-  cardMethod: 2_000,
   discoveryCapture: 1_000,
 } as const;
 

@@ -29,7 +29,7 @@ void test('purchase settings validate the launcher handoff without falling back 
   );
   assert.throws(
     () => readPublicPurchaseInputs('guest', { ...env, SHOWPASS_ORGANIZER_PASSWORD: undefined }),
-    /Organizer/,
+    /SHOWPASS_ORGANIZER_PASSWORD/,
   );
   assert.throws(
     () => readPublicPurchaseInputs('guest', { ...env, PUBLIC_GUEST_PHONE: undefined }),

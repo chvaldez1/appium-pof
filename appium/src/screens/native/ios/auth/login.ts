@@ -23,6 +23,10 @@ class IosLoginPage {
     return $(`~${loginScreen.loginButton}`);
   }
 
+  get keyboardGo() {
+    return $('//XCUIElementTypeKeyboard//*[@name="Go" or @name="go" or @label="Go" or @label="go"]');
+  }
+
   async waitForOpen(): Promise<void> {
     try {
       await this.email.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
@@ -39,7 +43,12 @@ class IosLoginPage {
   async signIn(email: string, password: string): Promise<void> {
     await this.waitForOpen();
     await enterIosText(await this.email, email);
+    await this.password.click();
     await this.password.setValue(password);
+    if (await this.keyboardGo.isDisplayed()) {
+      await this.keyboardGo.click();
+      return;
+    }
     if (await browser.isKeyboardShown()) {
       await this.welcome.click();
       await browser.waitUntil(async () => !(await browser.isKeyboardShown()), {

@@ -9,7 +9,7 @@ export interface PurchaseInvoice {
   transaction_id: string;
   email: string;
   created: string;
-  amount_paid: string | number;
+  amount_paid: string | number; // Organizer settlement amount.
   final_amount: string | number;
   items_total_amount: string | number;
   card_last4: string;
@@ -32,17 +32,47 @@ function invoiceUrl(path: string): URL {
   return new URL(`/api/venue/${path}`, apiURL);
 }
 
-async function readJson(
-  url: URL,
+export async function signInForInvoiceReads(
   credentials: OrganizerCredentials,
-  request: InvoiceRequest,
-): Promise<unknown> {
+  request: InvoiceRequest = fetch,
+): Promise<InvoiceRequest> {
   assert.ok(credentials.userEmail && credentials.userPassword, 'Organizer credentials are required.');
+  const loginUrl = new URL('/api/auth/login/', apiURL);
+  const { origin } = loginUrl;
+  const response = await request(loginUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: origin,
+      Referer: `${origin}/manage/box-office/transactions/`,
+    },
+    body: JSON.stringify({ email: credentials.userEmail, password: credentials.userPassword }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs.apiRead),
+  });
+  if (!response.ok)
+    throw new Error(`Organizer sign-in for invoice verification failed (HTTP ${response.status}).`);
+  const sessionCookie = response.headers
+    .getSetCookie()
+    .map((header) => header.split(';', 1)[0])
+    .find((cookie) => cookie.startsWith('sessionid='));
+  await response.body?.cancel();
+  assert.ok(
+    sessionCookie && sessionCookie !== 'sessionid=',
+    'Organizer sign-in did not set a session cookie.',
+  );
+
+  return (url, options) => {
+    assert.equal(url.origin, origin, 'Invoice reads must use the organizer sign-in origin.');
+    const headers = new Headers(options.headers);
+    headers.set('Cookie', sessionCookie);
+    return request(url, { ...options, headers, redirect: 'error' });
+  };
+}
+
+async function readJson(url: URL, request: InvoiceRequest): Promise<unknown> {
   const response = await request(url, {
     method: 'GET',
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${credentials.userEmail}:${credentials.userPassword}`).toString('base64')}`,
-    },
     signal: AbortSignal.timeout(timeoutMs.apiRead),
   });
   if (!response.ok) throw new Error(`Invoice read failed (HTTP ${response.status}) at ${url.pathname}.`);
@@ -58,33 +88,30 @@ function resultsOf<T>(data: unknown): T[] {
 }
 
 export async function listPurchaseInvoices(
+  venueId: number,
   email: string,
-  credentials: OrganizerCredentials,
-  request: InvoiceRequest = fetch,
+  request: InvoiceRequest,
 ): Promise<PurchaseInvoice[]> {
-  const url = invoiceUrl('financials/invoices/');
+  const url = invoiceUrl(`${venueId}/financials/invoices/`);
   url.searchParams.set('email', email);
-  return resultsOf<PurchaseInvoice>(await readJson(url, credentials, request));
+  return resultsOf<PurchaseInvoice>(await readJson(url, request));
 }
 
 export async function getPurchaseItems(
   invoice: PurchaseInvoice,
-  credentials: OrganizerCredentials,
-  request: InvoiceRequest = fetch,
+  request: InvoiceRequest,
 ): Promise<PurchaseInvoiceItem[]> {
   const url = invoiceUrl(`${invoice.venue_id}/financials/invoices/items/`);
   url.searchParams.set('invoice', String(invoice.id));
-  return resultsOf<PurchaseInvoiceItem>(await readJson(url, credentials, request));
+  return resultsOf<PurchaseInvoiceItem>(await readJson(url, request));
 }
 
 export async function getPurchaseTicketStatus(
   invoice: PurchaseInvoice,
-  credentials: OrganizerCredentials,
-  request: InvoiceRequest = fetch,
+  request: InvoiceRequest,
 ): Promise<{ ready: boolean; items: Array<{ event_name?: string; barcode_string?: string }> }> {
   return (await readJson(
     invoiceUrl(`${invoice.venue_id}/financials/invoices/${invoice.transaction_id}/tickets/`),
-    credentials,
     request,
   )) as { ready: boolean; items: Array<{ event_name?: string; barcode_string?: string }> };
 }

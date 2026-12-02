@@ -4,7 +4,6 @@ import { centsPerDollar, type PurchaseScenario } from '@test-data/purchase-scena
 import {
   listPurchaseInvoices,
   getPurchaseTicketStatus,
-  type OrganizerCredentials,
   type InvoiceRequest,
   type PurchaseInvoice,
   type PurchaseInvoiceItem,
@@ -55,11 +54,7 @@ export function selectVerifiedInvoice(
     scenario.expectedCardTotalCents,
     `The charged amount differs from the ${scenario.eventName} ${scenario.ticketName} card rate.`,
   );
-  assert.equal(
-    Math.round(Number(invoice.amount_paid) * centsPerDollar),
-    scenario.expectedCardTotalCents,
-    'The saved order has not been paid in full.',
-  );
+  assert.ok(invoice.charge_id?.trim(), 'The paid order has no gateway charge reference.');
   assert.notEqual(invoice.is_refunded, true, 'The order is refunded.');
   assert.equal(
     invoice.card_last4,
@@ -79,13 +74,12 @@ export async function waitForVerifiedInvoice(options: {
   createdAfter: Date;
   expectedSource: string;
   scenario: PurchaseScenario;
-  credentials: OrganizerCredentials;
-  request?: InvoiceRequest;
+  request: InvoiceRequest;
   timeoutMs?: number;
 }): Promise<PurchaseInvoice> {
   const deadline = Date.now() + (options.timeoutMs ?? timeoutMs.orderFinalization);
   while (Date.now() < deadline) {
-    const invoices = await listPurchaseInvoices(options.email, options.credentials, options.request);
+    const invoices = await listPurchaseInvoices(options.scenario.venueId, options.email, options.request);
     const invoice = selectVerifiedInvoice(invoices, options);
     if (invoice) return invoice;
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs.invoice));
@@ -120,14 +114,13 @@ export function assertPurchaseItem(
 
 export async function waitForIssuedTicket(
   invoice: PurchaseInvoice,
-  credentials: OrganizerCredentials,
   scenario: PurchaseScenario,
-  request: InvoiceRequest = fetch,
+  request: InvoiceRequest,
   maxWaitMs = timeoutMs.orderFinalization,
 ): Promise<void> {
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
-    const data = await getPurchaseTicketStatus(invoice, credentials, request);
+    const data = await getPurchaseTicketStatus(invoice, request);
     if (data.ready) {
       const tickets = data.items?.filter((item) => item.event_name === scenario.eventName) ?? [];
       assert.equal(

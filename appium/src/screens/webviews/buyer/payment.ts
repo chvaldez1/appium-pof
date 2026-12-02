@@ -2,9 +2,34 @@ import assert from 'node:assert/strict';
 import { $, $$, browser } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
 import { expectedCardTotalText, type PurchaseScenario } from '@test-data/purchase-scenario.ts';
-import { advanceToPayment, checkoutContinue, checkoutProgress, checkoutStep } from '@purchase/checkout.ts';
+import {
+  advanceToPayment,
+  checkoutCardholder,
+  checkoutCardMethod,
+  checkoutContinue,
+  checkoutProgress,
+  checkoutStep,
+  checkoutTermsCheckbox,
+  checkoutTermsLink,
+  refundProtectionOptOut,
+  refundProtectionSection,
+} from '@purchase/checkout.ts';
 
 class PaymentWebviewPage {
+  get termsLink() {
+    return $(checkoutTermsLink);
+  }
+
+  get creditCardOption() {
+    return $(
+      `//*[self::button or self::label or @role="button"][normalize-space(.)="${checkoutCardMethod}"]`,
+    );
+  }
+
+  get cardholderName() {
+    return $(checkoutCardholder);
+  }
+
   get manualAddress() {
     return $('//button[contains(normalize-space(.),"Enter address manually")]');
   }
@@ -19,6 +44,17 @@ class PaymentWebviewPage {
 
   get transactionId() {
     return $('[data-testid="order-status-transaction-id"]');
+  }
+
+  async readConfirmedTransactionId(): Promise<string | undefined> {
+    if (
+      !(await this.orderStatus.isDisplayed()) ||
+      !/order confirmed/i.test(await this.orderStatus.getText())
+    ) {
+      return undefined;
+    }
+    if (!(await this.transactionId.isDisplayed())) return undefined;
+    return (await this.transactionId.getText()).trim() || undefined;
   }
 
   addressField(id: string) {
@@ -64,6 +100,65 @@ class PaymentWebviewPage {
     );
   }
 
+  async chooseCreditCard(): Promise<void> {
+    await this.termsLink.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
+    const termsCheckbox = $(checkoutTermsCheckbox);
+    const termsLabel = await termsCheckbox.parentElement();
+    await termsLabel.scrollIntoView();
+    if (!(await termsCheckbox.isSelected())) {
+      await termsLabel.click();
+      await browser.waitUntil(() => termsCheckbox.isSelected(), {
+        timeout: timeoutMs.uiControl,
+        timeoutMsg: 'The event terms checkbox did not become selected.',
+      });
+    }
+
+    const protectionSection = $(refundProtectionSection);
+    if (await protectionSection.isDisplayed()) await protectionSection.scrollIntoView();
+
+    let declineAvailable = false;
+    try {
+      await browser.waitUntil(
+        async () => {
+          if ((await this.cardholderName.isDisplayed()) || (await this.creditCardOption.isDisplayed())) {
+            return true;
+          }
+          declineAvailable =
+            (await browser.execute(refundProtectionOptOut, null, refundProtectionSection, false)) ===
+            'available';
+          return declineAvailable;
+        },
+        { timeout: timeoutMs.uiNavigation },
+      );
+    } catch (error) {
+      const blocker = await browser.execute(() => {
+        const section = document.querySelector('#checkout-section-payment');
+        const text = section?.textContent ?? '';
+        const pending = [
+          'Complete your information to continue',
+          'Complete Shipping Address to continue',
+          'Complete Refund Protection to continue',
+        ].find((message) => text.toLowerCase().includes(message.toLowerCase()));
+        return pending ?? (section ? 'Payment section is present.' : 'Payment section is missing.');
+      });
+      throw new Error(`Credit card did not become available. ${blocker}`, { cause: error });
+    }
+
+    if (declineAvailable) {
+      assert.equal(
+        await browser.execute(refundProtectionOptOut, null, refundProtectionSection, true),
+        'selected',
+        'The Refund Protection decline option was no longer available.',
+      );
+    }
+    if (!(await this.cardholderName.isDisplayed())) {
+      await this.creditCardOption.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
+      await this.creditCardOption.scrollIntoView();
+      await this.creditCardOption.click();
+    }
+    await this.cardholderName.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
+  }
+
   async prepare(scenario: PurchaseScenario) {
     await this.manualAddress.scrollIntoView();
     await this.manualAddress.click();
@@ -75,12 +170,12 @@ class PaymentWebviewPage {
     ] as const) {
       await this.addressField(id).waitForDisplayed({ timeout: timeoutMs.uiControl });
       await this.addressField(id).scrollIntoView();
-      await this.addressField(id).addValue(value);
+      await this.addressField(id).setValue(value);
     }
     await this.addressField('country').selectByVisibleText(address.country);
     await this.addressField('province').selectByVisibleText(address.province);
     await this.addressField('postal').scrollIntoView();
-    await this.addressField('postal').addValue(address.postal);
+    await this.addressField('postal').setValue(address.postal);
 
     const submitSelector = 'button[data-testid="checkout-summary-complete-transaction"]';
     const submitIndex = await browser.execute(
@@ -101,19 +196,21 @@ class PaymentWebviewPage {
       (await $('body').getText()).includes(`${expectedCardTotalText(scenario)} CAD`),
       'Review the final total before payment.',
     );
-    assert.ok(await submit.isDisplayed(), 'Complete transaction must be available after card entry.');
+    await submit.waitForEnabled({ timeout: timeoutMs.uiControl });
 
     return {
-      submitOnce: async (): Promise<{ transactionId?: string; checkoutError?: unknown }> => {
-        try {
-          // An uncertain outcome is resolved through the invoice API, never a second click.
-          await submit.click();
-          await this.orderStatus.waitForDisplayed({ timeout: timeoutMs.orderFinalization });
-          assert.match(await this.orderStatus.getText(), /Order confirmed/i);
-          return { transactionId: (await this.transactionId.getText()).trim() };
-        } catch (checkoutError) {
-          return { checkoutError };
-        }
+      submitOnce: async (): Promise<void> => {
+        const clicked = await browser.execute(
+          (selector, index) => {
+            const button = document.querySelectorAll<HTMLButtonElement>(selector)[index];
+            if (!button || button.matches(':disabled, [aria-disabled="true"]')) return false;
+            button.click();
+            return true;
+          },
+          submitSelector,
+          submitIndex,
+        );
+        assert.ok(clicked, 'Complete transaction was unavailable when the payment was submitted.');
       },
     };
   }

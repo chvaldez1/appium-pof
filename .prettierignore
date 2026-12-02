@@ -3,3 +3,4 @@ artifacts/
 apps/*
 !apps/README.md
 package-lock.json
+test-data/local/fixtures.json

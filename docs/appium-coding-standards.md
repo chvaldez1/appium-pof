@@ -13,8 +13,8 @@ npm run test:organizer:navigation
   → scripts/run-with-playwright-fixtures.ts organizer-navigation
   → loads local settings and private account inputs
   → wdio.conf.ts → config/wdio.ios.conf.ts
-  → src/setup/session-hooks.ts
-  → tests/native/organizer/ios/organizer-navigation.spec.ts
+  → appium/src/setup/session-hooks.ts
+  → appium/tests/native/organizer/ios/organizer-navigation.spec.ts
       before: reach the Organizer dashboard, logging in if needed
       it: open a destination and assert its screen and content
       later beforeEach: restart the app and require the retained session
@@ -96,7 +96,7 @@ A hidden control can still exist in the hierarchy. When the requirement is that 
 
 Fixed pauses are not readiness checks. Wait for the next screen, enabled control, retained text value, or expected URL. A documented driver/input workaround may need a short delay, but it should have a subsequent state check and a reason. Remaining checkout pauses and full-page-source step checks are improvement candidates: replace them when the relevant controls can be inspected and the journey rerun, rather than inventing unverified selectors. Do not add implicit waits on top of explicit waits.
 
-An optional prompt timeout can act like a fixed delay when the prompt is absent. The named Organizer command now checks for known system prompts during its screen-readiness wait and continues as soon as the screen is ready. It does not shorten assertion timeouts or remove app restarts. See the [measured Organizer timing comparison](../tests/README.md#organizer-navigation-timing--october-22-2026). Other journeys retain their existing startup prompt handling.
+An optional prompt timeout can act like a fixed delay when the prompt is absent. The named Organizer command now checks for known system prompts during its screen-readiness wait and continues as soon as the screen is ready. It does not shorten assertion timeouts or remove app restarts. See the [measured Organizer timing comparison](../appium/tests/README.md#organizer-navigation-timing--october-22-2026). Other journeys retain their existing startup prompt handling.
 
 ## Select WebViews by the page you need
 
@@ -123,7 +123,7 @@ The helper retries discovery only. It must never retry a purchase, login submiss
 
 ## Make state and data explicit
 
-`process.env` is the normal Node interface for shell/CI settings. It returns strings or `undefined`; it is not a JSON or fixture reader. `.env.local` is loaded once through `config/local-env.ts`, and shell/CI values take precedence. Keep device identifiers and private accounts there or in the CI secret store. Use typed configuration after validating external values. Static Event and address fixtures belong in `src/data/`; generated values should use a small function.
+`process.env` exposes shell and CI settings as strings or `undefined`. `.env.local` is loaded once through `config/local-env.ts`, and shell/CI values take precedence. Keep device identifiers and private accounts there or in the CI secret store. Use typed configuration after validating external values. Shared event fixtures belong in `test-data/`. Appium-specific inputs and functions for generated values belong in `appium/src/data/`.
 
 Document each scenario's starting state: signed out, authenticated, empty basket, permissions, app version, driver, and platform/runtime. Test independence means the case establishes the state it requires; it does not necessarily mean reinstalling the application for every `it()`. Never make a test's success depend on an earlier test mutating data unless it is explicitly one cohesive journey.
 

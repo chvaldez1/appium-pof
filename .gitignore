@@ -11,3 +11,4 @@ android-webview/.gradle/
 android-webview/**/build/
 ios-webview/build/
 ios-webview/**/xcuserdata/
+test-data/local/fixtures.json

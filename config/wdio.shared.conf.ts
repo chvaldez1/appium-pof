@@ -58,7 +58,7 @@ export function createSharedConfig(
     path: '/',
     maxInstances: 1,
     specs: [defaultSpecForTarget(target)],
-    exclude: [resolve(projectRoot, 'tests/unit/**')],
+    exclude: [resolve(projectRoot, 'appium/tests/unit/**')],
     capabilities: [capabilities],
     baseUrl: baseURL,
     logLevel: sensitiveRun ? 'silent' : 'info',

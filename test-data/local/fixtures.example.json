@@ -1,0 +1,10 @@
+{
+  "events": {
+    "singleDay": {
+      "slug": "",
+      "eventName": "",
+      "ticketName": "",
+      "expectedCardTotalCents": null
+    }
+  }
+}

@@ -2,25 +2,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { timeoutMs } from '@config/test-settings.ts';
+import { iosBuild, timeoutMs } from '@config/test-settings.ts';
 
-export type IosAppBuild = { bundleId: string; version: string; build: string };
+export type IosAppBuild = { bundleId: string; version: string; build: string; displayName?: string };
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-export const expectedIosAppBuild = (
-  JSON.parse(readFileSync(resolve(root, 'config/app-build.json'), 'utf8')) as { iosBeta: IosAppBuild }
-).iosBeta;
+export const expectedIosAppBuild: IosAppBuild = iosBuild;
 
 export function assertIosAppBuild(actual: IosAppBuild): void {
   const expected = expectedIosAppBuild;
   if (
     actual.bundleId !== expected.bundleId ||
     actual.version !== expected.version ||
-    actual.build !== expected.build
+    actual.build !== expected.build ||
+    (expected.displayName && actual.displayName && actual.displayName !== expected.displayName)
   ) {
     throw new Error(
-      `Showpass Beta build mismatch: expected ${expected.version} (${expected.build}) ${expected.bundleId}, found ${actual.version} (${actual.build}) ${actual.bundleId}. Use the matching build before running tests.`,
+      `iOS build mismatch: expected ${expected.version} (${expected.build}) ${expected.bundleId}${expected.displayName ? ` [${expected.displayName}]` : ''}, found ${actual.version} (${actual.build}) ${actual.bundleId}${actual.displayName ? ` [${actual.displayName}]` : ''}. Use the matching build before running tests.`,
     );
   }
 }
@@ -38,6 +35,7 @@ export function appBuildAtPath(appPath: string): IosAppBuild {
     bundleId: plistValue(plist, 'CFBundleIdentifier'),
     version: plistValue(plist, 'CFBundleShortVersionString'),
     build: plistValue(plist, 'CFBundleVersion'),
+    ...(expectedIosAppBuild.displayName ? { displayName: plistValue(plist, 'CFBundleDisplayName') } : {}),
   };
 }
 
@@ -69,7 +67,7 @@ export function installedIosAppBuild(udid: string): IosAppBuild {
         },
       ).trim();
     } catch {
-      throw new Error(`Showpass Beta is not installed on simulator ${udid}. Run npm run app:install first.`);
+      throw new Error(`${expectedIosAppBuild.bundleId} is not installed on simulator ${udid}.`);
     }
     return appBuildAtPath(appPath);
   }
@@ -102,7 +100,7 @@ export function installedIosAppBuild(udid: string): IosAppBuild {
       result?: { apps?: { bundleIdentifier: string; version: string; bundleVersion: string }[] };
     };
     const app = parsed.result?.apps?.find((item) => item.bundleIdentifier === expectedIosAppBuild.bundleId);
-    if (!app) throw new Error(`Showpass Beta ${expectedIosAppBuild.bundleId} is not installed on ${udid}.`);
+    if (!app) throw new Error(`${expectedIosAppBuild.bundleId} is not installed on ${udid}.`);
     return { bundleId: app.bundleIdentifier, version: app.version, build: app.bundleVersion };
   } finally {
     rmSync(temp, { recursive: true, force: true });

@@ -10,16 +10,17 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "paths": {
-      "@screens/*": ["./src/screens/*"],
-      "@flows/*": ["./src/flows/*"],
-      "@api/*": ["./src/api/*"],
-      "@data/*": ["./src/data/*"],
-      "@support/*": ["./src/support/*"],
-      "@setup/*": ["./src/setup/*"],
+      "@screens/*": ["./appium/src/screens/*"],
+      "@flows/*": ["./appium/src/flows/*"],
+      "@api/*": ["./appium/src/api/*"],
+      "@data/*": ["./appium/src/data/*"],
+      "@support/*": ["./appium/src/support/*"],
+      "@setup/*": ["./appium/src/setup/*"],
       "@config/*": ["./config/*"],
       "@scripts/*": ["./scripts/*"],
-      "@tests/*": ["./tests/*"]
+      "@tests/*": ["./appium/tests/*"],
+      "@test-data/*": ["./test-data/*"]
     }
   },
-  "include": ["wdio.conf.ts", "config/**/*.ts", "scripts/**/*.ts", "src/**/*.ts", "tests/**/*.ts"]
+  "include": ["wdio.conf.ts", "config/**/*.ts", "scripts/**/*.ts", "appium/**/*.ts", "test-data/**/*.ts"]
 }

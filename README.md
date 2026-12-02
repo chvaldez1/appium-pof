@@ -1,6 +1,6 @@
 # Showpass Appium QA
 
-TypeScript + WebdriverIO tests for the Showpass Beta iPhone app and Safari. Appium starts automatically for each test. This repository does not include the mobile `.app` binary; build it from `showpass-frontend` or supply a compatible simulator build.
+TypeScript and WebdriverIO tests for the Showpass iPhone app and Safari against Local and Beta. Appium starts automatically for each run. Build a simulator `.app` from `showpass-frontend` or supply a compatible build.
 
 ## First iPhone run
 
@@ -47,7 +47,18 @@ This path gets a new reviewer from clone to a **read-only launch test**. The sou
 
    Wait for the terminal to report **1 passing**. This test brings Showpass Beta to the foreground and checks that Explore appears. It does not log in, buy, or scan. Results are in `artifacts/ios-app/junit/`. Appium starts and stops with the command; you do not need a separate server. The app remains installed, so later runs need only `npm run test:launch`.
 
-To check **Account → Login**, run `npm run test:login`. It opens the login screen and checks for the email field. Tested simulator builds exited before the form appeared; the test reports that exit explicitly. Check the reported error before classifying a new failure. `src/screens/native/ios/auth/login.ts` holds selectors and actions and is not a runnable test. See the [test catalog](tests/README.md) for guest checkout, Organizer, Safari, and other commands.
+To check **Account → Login**, run `npm run test:login`. It opens the login screen and checks for the email field. Tested simulator builds exited before the form appeared; the test reports that exit explicitly. Check the reported error before classifying a new failure. `appium/src/screens/native/ios/auth/login.ts` holds selectors and actions and is not a runnable test. See the [test catalog](appium/tests/README.md) for guest checkout, Organizer, Safari, and other commands.
+
+## Choose Local or Beta
+
+`APP_ENV` selects the app build, site and API URLs, and event fixtures. It defaults to `beta`. Use `IOS_UDID` to select the simulator for that run. The default Local and Beta builds share a bundle ID, so use a separate simulator for each environment.
+
+| `APP_ENV` | iOS app        | Site and API                      | Event fixtures                                    |
+| --------- | -------------- | --------------------------------- | ------------------------------------------------- |
+| `beta`    | Showpass Beta  | `https://beta.showpass.com/`      | [Beta event](test-data/beta/single-day-events.ts) |
+| `local`   | Showpass Local | `https://localhost.showpass.com/` | `test-data/local/fixtures.json`                   |
+
+Copy [the example](test-data/local/fixtures.example.json) to `test-data/local/fixtures.json` and fill in an event from your local database for WebView and checkout discovery checks. Git ignores that file. Use [local setup](docs/local-setup.md#choose-an-environment) for build paths and launch commands. Payment and order recovery commands use Beta test mode.
 
 ## Current proof
 
@@ -63,13 +74,14 @@ To check **Account → Login**, run `npm run test:login`. It opens the login scr
 
 - [Appium coding standards](docs/appium-coding-standards.md) explains good tests across XCUITest, UiAutomator2, and Safari, with examples and review findings.
 
-- `tests/native/`, `tests/hybrid/`, and `tests/mobile-web/` contain runnable E2E specs. `tests/unit/` contains device-free unit tests.
-- `src/screens/native/ios/` contains iPhone page objects; `src/screens/webviews/` contains embedded web page objects. `src/flows/buyer/ios/` and `src/flows/organizer/ios/` coordinate those journeys.
-- `src/api/` handles backend reads; `src/flows/purchase/` verifies orders and tickets; `src/data/` contains typed fixtures and generated guest inputs.
-- `src/support/` contains context, input, permission, selector, device, and artifact helpers. `src/setup/` contains session hooks.
-- `config/wdio.*.conf.ts` holds shared and platform runner options. Root `wdio.conf.ts` preserves the existing entry point; `config/specs.ts` registers all eight E2E specs. `config/test-settings.ts` holds targets and named waits.
+- `appium/tests/native/`, `appium/tests/hybrid/`, and `appium/tests/mobile-web/` contain runnable E2E specs. `appium/tests/unit/` contains device-free unit tests.
+- `appium/src/screens/native/ios/` contains iPhone page objects; `appium/src/screens/webviews/` contains embedded web page objects. `appium/src/flows/buyer/ios/` and `appium/src/flows/organizer/ios/` coordinate those journeys.
+- `appium/src/api/` handles backend reads; `appium/src/flows/purchase/` verifies orders and tickets; `appium/src/data/` contains typed fixtures and generated guest inputs.
+- `appium/src/support/` contains context, input, permission, selector, device, and artifact helpers. `appium/src/setup/` contains session hooks.
+- `config/wdio.*.conf.ts` holds shared and platform runner options. Root `wdio.conf.ts` is the entry point. `config/specs.ts` registers Appium specs, and `config/environments.ts` defines the Local and Beta profiles.
+- `test-data/` holds shared environment fixtures. `detox/` is reserved for Detox.
 - [Architecture](docs/architecture.md), [local setup](docs/local-setup.md), and [testing conventions](docs/testing-conventions.md) explain the framework.
-- [tests/README.md](tests/README.md) lists all current test commands and safe purchase recovery.
+- The [Appium test catalog](appium/tests/README.md) lists current test commands and purchase recovery.
 - [apps/README.md](apps/README.md) holds the full Beta simulator build and debugging details.
 
 Run `npm run check` before sharing code changes; it checks lint, formatting, types, unit tests, and WebdriverIO spec discovery without launching the app.

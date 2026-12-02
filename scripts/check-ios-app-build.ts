@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import { verifyIosAppBuild } from '@config/ios-app-build.ts';
+import { iosAppPath } from '@config/test-settings.ts';
 
-const udid = process.env.IOS_UDID;
-if (!udid) throw new Error('Set IOS_UDID to the connected iPhone or simulator identifier.');
-const appPath = process.env.APP_PATH ? resolve(process.env.APP_PATH) : undefined;
-const build = verifyIosAppBuild({
-  udid,
-  appPath: process.argv.includes('--installed') ? undefined : appPath,
-});
-console.log(`Showpass Beta ${build.version} (${build.build}) matches config/app-build.json.`);
+const installed = process.argv.includes('--installed');
+const udid = process.env.IOS_UDID ?? '';
+if (installed && !udid) throw new Error('Set IOS_UDID to the connected iPhone or simulator identifier.');
+const build = verifyIosAppBuild({ udid, appPath: installed ? undefined : resolve(iosAppPath) });
+console.log(
+  `${build.displayName ?? build.bundleId} ${build.version} (${build.build}) matches config/app-build.json.`,
+);

@@ -1,7 +1,24 @@
 {
   "iosBeta": {
     "bundleId": "com.showpass.swift.beta",
-    "version": "3.7.3",
-    "build": "185"
+    "version": "3.7.7",
+    "build": "195",
+    "displayName": "Showpass Beta"
+  },
+  "iosLocalDefault": {
+    "bundleId": "com.showpass.swift.beta",
+    "version": "3.7.7",
+    "build": "195",
+    "displayName": "Showpass Local"
+  },
+  "iosLocal": {
+    "bundleId": "com.showpass.swift.local",
+    "version": "3.7.7",
+    "build": "195"
+  },
+  "iosSimulatorQa": {
+    "bundleId": "com.showpass.swift.simulatorqa",
+    "version": "3.7.7",
+    "build": "195"
   }
 }

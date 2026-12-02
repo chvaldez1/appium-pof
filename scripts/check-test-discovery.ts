@@ -13,12 +13,12 @@ const discover = (paths: string[]) =>
     .flat()
     .map((path) => fileURLToPath(path));
 const discovered = discover(registered);
-const inventory = globSync('tests/**/*.spec.ts', { cwd: projectRoot }).map((path) =>
+const inventory = globSync('appium/tests/**/*.spec.ts', { cwd: projectRoot }).map((path) =>
   resolve(projectRoot, path),
 );
 assert.deepEqual([...discovered].sort(), inventory.sort(), 'Every E2E spec must be registered exactly once.');
 assert.equal(new Set(discovered).size, registered.length, 'The spec registry contains duplicates.');
-assert.ok(discovered.every((path) => !path.includes('/tests/unit/')));
+assert.ok(discovered.every((path) => !path.includes('/appium/tests/unit/')));
 
 for (const target of [
   'desktop-safari',

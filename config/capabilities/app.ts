@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { requiredSetting } from '@config/local-env.ts';
-import { appId, target } from '@config/test-settings.ts';
+import { appId, iosAppPath, target } from '@config/test-settings.ts';
 
 export function resolveAppPath(extension: '.app' | '.apk', reuseInstalledApp = false): string | undefined {
   if (reuseInstalledApp) return undefined;
-  const app = resolve(requiredSetting('APP_PATH', target));
-  if (!existsSync(app)) throw new Error(`APP_PATH does not exist: ${app}`);
+  const app = resolve(target === 'ios-app' ? iosAppPath : requiredSetting('APP_PATH', target));
+  if (!existsSync(app)) throw new Error(`App build does not exist: ${app}`);
   if (extname(app) !== extension) throw new Error(`Use a ${extension} build for this target.`);
   return app;
 }

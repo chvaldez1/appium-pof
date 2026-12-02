@@ -2,9 +2,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { timeoutMs } from '@config/test-settings.ts';
+import { appEnvironment } from '@config/environments.ts';
+import { iosAppPath, timeoutMs } from '@config/test-settings.ts';
 import { e2eSpecs } from '@config/specs.ts';
-import { assertIosAppBuild } from '@config/ios-app-build.ts';
+import { appBuildAtPath, assertIosAppBuild } from '@config/ios-app-build.ts';
 import {
   parseIosMajors,
   selectIosRuntimes,
@@ -47,23 +48,6 @@ function deviceInventory(): SimulatorInventory {
   return (JSON.parse(simctl('list', 'devices', '--json')) as { devices: SimulatorInventory }).devices;
 }
 
-function plistValue(plistPath: string, key: string): string {
-  return execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print ${key}`, plistPath], {
-    encoding: 'utf8',
-    timeout: timeoutMs.uiControl,
-  }).trim();
-}
-
-function appIdentity(appPath: string): { bundleId: string; version: string; build: string } {
-  const plist = resolve(appPath, 'Info.plist');
-  if (!existsSync(plist)) throw new Error(`Simulator app is missing Info.plist: ${appPath}`);
-  return {
-    bundleId: plistValue(plist, 'CFBundleIdentifier'),
-    version: plistValue(plist, 'CFBundleShortVersionString'),
-    build: plistValue(plist, 'CFBundleVersion'),
-  };
-}
-
 function getInstalledApp(udid: string, bundleId: string): string | undefined {
   try {
     return simctl('get_app_container', udid, bundleId, 'app');
@@ -73,28 +57,31 @@ function getInstalledApp(udid: string, bundleId: string): string | undefined {
 }
 
 function ensureInstalled(udid: string, appPath: string): void {
-  const wanted = appIdentity(appPath);
+  const wanted = appBuildAtPath(appPath);
   const installedPath = getInstalledApp(udid, wanted.bundleId);
-  const installed = installedPath ? appIdentity(installedPath) : undefined;
+  const installed = installedPath ? appBuildAtPath(installedPath) : undefined;
+  const label = wanted.displayName ?? wanted.bundleId;
   if (
     process.env.REINSTALL_APP === '1' ||
     !installed ||
     installed.version !== wanted.version ||
-    installed.build !== wanted.build
+    installed.build !== wanted.build ||
+    installed.displayName !== wanted.displayName
   ) {
-    console.log(`Installing Showpass Beta ${wanted.version} (${wanted.build}) on ${udid}.`);
+    console.log(`Installing ${label} ${wanted.version} (${wanted.build}) on ${udid}.`);
     simctl('install', udid, appPath);
   } else {
-    console.log(`Reusing installed Showpass Beta ${wanted.version} (${wanted.build}) on ${udid}.`);
+    console.log(`Reusing installed ${label} ${wanted.version} (${wanted.build}) on ${udid}.`);
   }
 }
 
 function selectOrCreateDevice(runtime: SimulatorRuntime, major: number): SimulatorDevice {
-  const name = `Showpass QA iPhone iOS ${major}`;
+  const profile = appEnvironment === 'local' ? 'Local' : 'QA';
+  const name = `Showpass ${profile} iPhone iOS ${major}`;
   const devices = (deviceInventory()[runtime.identifier] ?? []).filter(
     (device) => device.isAvailable && device.deviceTypeIdentifier.includes('.iPhone-'),
   );
-  const existing = devices.find((device) => device.name === name) ?? devices[0];
+  const existing = devices.find((device) => device.name === name);
   if (existing) return existing;
   const type = runtime.supportedDeviceTypes.find((candidate) => candidate.productFamily === 'iPhone');
   if (!type) throw new Error(`iOS ${runtime.version} has no supported iPhone Simulator device type.`);
@@ -156,9 +143,9 @@ function main(): void {
     return;
   }
 
-  const appPath = resolve(root, process.env.APP_PATH ?? 'apps/Showpass-Beta-Simulator.app');
-  if (!existsSync(appPath)) throw new Error(`Set APP_PATH to a beta simulator .app: ${appPath}`);
-  const appBuild = appIdentity(appPath);
+  const appPath = resolve(root, iosAppPath);
+  if (!existsSync(appPath)) throw new Error(`App build does not exist: ${appPath}`);
+  const appBuild = appBuildAtPath(appPath);
   assertIosAppBuild(appBuild);
   const { bundleId } = appBuild;
   const devices = selected.map(({ major, runtime }) => ({
@@ -182,7 +169,9 @@ function main(): void {
         });
         continue;
       }
-      console.log(`\nLaunching Showpass Beta on iOS ${runtime.version} (${device.name}).`);
+      console.log(
+        `\nLaunching ${appBuild.displayName ?? bundleId} on iOS ${runtime.version} (${device.name}).`,
+      );
       try {
         for (const other of devices) {
           if (

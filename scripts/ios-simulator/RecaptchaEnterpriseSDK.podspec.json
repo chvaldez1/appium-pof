@@ -1,0 +1,33 @@
+{
+  "authors": "Google, Inc.",
+  "cocoapods_version": ">= 1.12.0",
+  "description": "Pod containing the reCAPTCHA Enterprise solution for iOS",
+  "frameworks": ["Foundation"],
+  "homepage": "https://cloud.google.com/recaptcha-enterprise",
+  "libraries": ["c++"],
+  "license": {
+    "text": "Copyright 2026 Google LLC",
+    "type": "Copyright"
+  },
+  "name": "RecaptchaEnterpriseSDK",
+  "platforms": {
+    "ios": "15.0"
+  },
+  "pod_target_xcconfig": {
+    "VALID_ARCHS[sdk=iphoneos*]": "arm64 arm64e",
+    "VALID_ARCHS[sdk=iphonesimulator*]": "x86_64 arm64"
+  },
+  "resource_bundles": {
+    "RecaptchaEnterpriseSDKResources": [
+      "Frameworks/RecaptchaEnterpriseSDK.xcframework/ios-arm64_arm64e/RecaptchaEnterpriseSDK.framework/PrivacyInfo.xcprivacy"
+    ]
+  },
+  "source": {
+    "http": "https://dl.google.com/recaptchaenterprise/v18.10.0-beta01/RecaptchaEnterpriseSDK_iOS_xcframework/recaptcha-sdk-xcframework.xcframework-signed.zip",
+    "sha256": "24c2bd46dcdf52ef0450b9469814bbcafdfcc65930f10134d1096870a63d012a"
+  },
+  "static_framework": true,
+  "summary": "RecaptchaEnterprise solution podspec for iOS",
+  "vendored_frameworks": ["Frameworks/RecaptchaEnterpriseSDK.xcframework"],
+  "version": "18.10.0-beta01"
+}

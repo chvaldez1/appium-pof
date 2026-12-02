@@ -2,26 +2,18 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { appEnvironment, requireBetaEnvironment } from '@config/environments.ts';
-import { requiredSetting } from '@config/local-env.ts';
 import { e2eSpecs } from '@config/specs.ts';
-import { getPurchaseItems, listPurchaseInvoices } from '@api/purchase-invoices.ts';
-import {
-  assertPurchaseItem,
-  selectVerifiedInvoice,
-  waitForIssuedTicket,
-} from '@flows/purchase/verify-purchase.ts';
-import { adultTicketPurchase, singleDayCheckout } from '@data/purchase-scenario.ts';
-import {
-  purchaseRunDirectory,
-  readPurchaseRunMarker,
-  writePurchaseResult,
-} from '@support/artifacts/run-artifacts.ts';
+import { getPurchaseItems, listPurchaseInvoices } from '@purchase/invoices.ts';
+import { assertPurchaseItem, selectVerifiedInvoice, waitForIssuedTicket } from '@purchase/verify.ts';
+import { adultTicketPurchase } from '@test-data/purchase-scenario.ts';
+import { purchaseRunDirectory, readPurchaseRunMarker, writePurchaseResult } from '@purchase/artifacts.ts';
 import {
   parsePlaywrightAccount,
   resolveGuestDetails,
   resolveOrganizerAccount,
   type AccountValues,
 } from '@data/account-source.ts';
+import { readPublicPurchaseInputs } from '@config/purchase-settings.ts';
 
 // Local convenience for Playwright account fixtures. Read only literal values;
 // do not execute Playwright's module or its imports.
@@ -43,39 +35,27 @@ function readFixture(group: 'customers' | 'organizers', name: string): AccountVa
 
 let customerFixture: AccountValues | undefined;
 function customer(): AccountValues {
-  if (appEnvironment === 'local') {
-    throw new Error(
-      'Set PUBLIC_GUEST_EMAIL or PUBLIC_GUEST_EMAIL_BASE, PUBLIC_GUEST_NAME, and PUBLIC_GUEST_PHONE for Local guest discovery.',
-    );
-  }
   return (customerFixture ??= readFixture('customers', 'customerForSystemGatewayPaymentIntent'));
 }
-const mode = process.argv[2] ?? 'public';
-const buyerSignIn = mode === 'sign-in' || mode === 'beta-sign-in';
-const pointOfSale = mode === 'beta-pos';
-if (['preflight', 'public', 'recover-public', 'beta-pos', 'beta-sign-in'].includes(mode)) {
-  requireBetaEnvironment(mode);
+const mode = process.argv[2];
+if (
+  mode !== 'public-guest' &&
+  mode !== 'public-login' &&
+  mode !== 'native-login' &&
+  mode !== 'dashboard' &&
+  mode !== 'recover-public'
+) {
+  throw new Error('Choose public-guest, public-login, native-login, dashboard, or recover-public.');
 }
-const organizerFixture = () => {
-  if (appEnvironment === 'local') {
-    throw new Error(
-      'Set SHOWPASS_ORGANIZER_EMAIL and SHOWPASS_ORGANIZER_PASSWORD for Local Organizer navigation.',
-    );
-  }
-  return readFixture('organizers', adultTicketPurchase.organizerFixture);
-};
 const organizerAccount = () =>
-  pointOfSale ? organizerFixture() : resolveOrganizerAccount(process.env, organizerFixture);
-if (mode === 'preflight') {
-  const organizer = organizerAccount();
-  await listPurchaseInvoices(`qa+appium-preflight-${Date.now()}@example.test`, {
-    userEmail: organizer.userEmail,
-    userPassword: organizer.userPassword,
+  resolveOrganizerAccount(process.env, () => {
+    requireBetaEnvironment(
+      'the Playwright Organizer fixture. For Local, set SHOWPASS_ORGANIZER_EMAIL and SHOWPASS_ORGANIZER_PASSWORD',
+    );
+    return readFixture('organizers', adultTicketPurchase.organizerFixture);
   });
-  console.log('Beta invoice read is available to the Organizer account.');
-  process.exit(0);
-}
 if (mode === 'recover-public') {
+  requireBetaEnvironment('order recovery');
   const runTag = process.argv[3];
   if (!runTag) throw new Error('Pass the exact appium-<timestamp> purchase run tag.');
   const marker = readPurchaseRunMarker(runTag);
@@ -111,88 +91,80 @@ if (mode === 'recover-public') {
   console.log(JSON.stringify(result, null, 2));
   process.exit(0);
 }
-const spec = {
-  discovery: e2eSpecs.exploreDiscovery,
-  'guest-discovery': e2eSpecs.exploreDiscovery,
-  'organizer-navigation': e2eSpecs.organizerNavigation,
-  'beta-pos': e2eSpecs.organizerNavigation,
-  'beta-sign-in': e2eSpecs.qaSignIn,
-  'sign-in': e2eSpecs.qaSignIn,
-  public: e2eSpecs.publicPurchase,
-}[mode];
-if (!spec)
-  throw new Error(
-    'Choose preflight, public, discovery, guest-discovery, organizer-navigation, beta-pos, sign-in, or recover-public.',
-  );
-const guestMode = mode === 'guest-discovery' || mode === 'public';
-const purchaseMode = mode === 'public';
-const navigationMode = mode === 'organizer-navigation' || pointOfSale;
-if (mode === 'discovery' || mode === 'guest-discovery') singleDayCheckout();
-if (buyerSignIn && appEnvironment === 'local') {
-  requiredSetting('SHOWPASS_CUSTOMER_EMAIL', 'Local buyer sign-in');
-  requiredSetting('SHOWPASS_CUSTOMER_PASSWORD', 'Local buyer sign-in');
-}
-const organizer = purchaseMode || navigationMode ? organizerAccount() : undefined;
+
+const runner = process.argv[3] ?? 'appium';
+if (runner !== 'appium' && runner !== 'detox') throw new Error('Choose appium or detox.');
+const checkoutMode = mode === 'public-guest' ? 'guest' : mode === 'public-login' ? 'login' : undefined;
 const runTag = process.env.PUBLIC_RUN_TAG ?? `appium-${Date.now()}`;
-const guest =
-  guestMode &&
-  (appEnvironment === 'beta' || process.env.PUBLIC_GUEST_EMAIL || process.env.PUBLIC_GUEST_EMAIL_BASE)
-    ? resolveGuestDetails(process.env, runTag, customer)
-    : undefined;
-const sessionArtifacts = purchaseMode
-  ? purchaseRunDirectory(runTag)
-  : mode === 'organizer-navigation'
-    ? resolve(process.env.APPIUM_ARTIFACT_DIR ?? 'artifacts/ios-app', 'organizer-navigation', 'runs', runTag)
-    : buyerSignIn
-      ? (process.env.APPIUM_SESSION_ARTIFACT_DIR ?? resolve('artifacts/ios-app', appEnvironment, 'sign-in'))
-      : undefined;
-if (purchaseMode) {
-  if (!guest || !organizer) throw new Error('Public purchase requires guest and organizer details.');
-  console.log(`Purchase run: ${runTag}`);
-  console.log(`Recovery marker and JUnit: ${sessionArtifacts}`);
-  await listPurchaseInvoices(guest.email, {
-    userEmail: organizer.userEmail,
-    userPassword: organizer.userPassword,
+const env: NodeJS.ProcessEnv = {
+  ...process.env,
+  TARGET: 'ios-app',
+  PURCHASE_RUN: checkoutMode ? '1' : '0',
+  ORGANIZER_NAVIGATION_RUN: mode === 'dashboard' ? '1' : '0',
+  RESET_APP: process.env.RESET_APP ?? (checkoutMode ? '1' : '0'),
+};
+
+if (checkoutMode) {
+  requireBetaEnvironment('public test-mode purchases');
+  const organizer = organizerAccount();
+  Object.assign(env, {
+    SHOWPASS_ORGANIZER_EMAIL: organizer.userEmail,
+    SHOWPASS_ORGANIZER_PASSWORD: organizer.userPassword,
+    PUBLIC_RUN_TAG: runTag,
+    APPIUM_SESSION_ARTIFACT_DIR: purchaseRunDirectory(runTag),
   });
-  console.log('Invoice read preflight passed.');
-  console.log(
-    'Starting the iPhone Appium test. Watch the booted Simulator; wait for the final pass/fail result here.',
-  );
+  if (checkoutMode === 'guest') {
+    const guest = resolveGuestDetails(process.env, runTag, customer);
+    Object.assign(env, {
+      PUBLIC_GUEST_EMAIL: guest.email,
+      PUBLIC_GUEST_NAME: guest.name,
+      PUBLIC_GUEST_PHONE: guest.phone,
+    });
+  }
+  readPublicPurchaseInputs(checkoutMode, env);
+  console.log(`Purchase run: ${runTag}`);
+} else if (mode === 'dashboard') {
+  const organizer = organizerAccount();
+  Object.assign(env, {
+    SHOWPASS_ORGANIZER_EMAIL: organizer.userEmail,
+    SHOWPASS_ORGANIZER_PASSWORD: organizer.userPassword,
+  });
+} else {
+  if (appEnvironment === 'beta' && !env.SHOWPASS_CUSTOMER_EMAIL && !env.SHOWPASS_CUSTOMER_PASSWORD) {
+    const buyer = customer();
+    Object.assign(env, {
+      SHOWPASS_CUSTOMER_EMAIL: buyer.userEmail,
+      SHOWPASS_CUSTOMER_PASSWORD: buyer.userPassword,
+    });
+  }
+  if (!env.SHOWPASS_CUSTOMER_EMAIL || !env.SHOWPASS_CUSTOMER_PASSWORD) {
+    throw new Error('Set SHOWPASS_CUSTOMER_EMAIL and SHOWPASS_CUSTOMER_PASSWORD for native sign-in.');
+  }
 }
-if (mode === 'organizer-navigation') console.log(`Organizer navigation JUnit: ${sessionArtifacts}`);
-const args = ['run', './wdio.conf.ts', '--spec', spec];
-if (pointOfSale) args.push('--mochaOpts.grep', 'opens Point of sale and renders its screen');
-const child = spawn(resolve('node_modules', '.bin', 'wdio'), args, {
-  cwd: process.cwd(),
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    TARGET: 'ios-app',
-    PURCHASE_RUN: navigationMode || buyerSignIn ? '0' : '1',
-    ORGANIZER_NAVIGATION_RUN: navigationMode ? '1' : '0',
-    RESET_APP: process.env.RESET_APP ?? (navigationMode || buyerSignIn ? '0' : '1'),
-    ...(sessionArtifacts ? { APPIUM_SESSION_ARTIFACT_DIR: sessionArtifacts } : {}),
-    ...(guestMode ? { PUBLIC_CHECKOUT_MODE: 'guest', PUBLIC_RUN_TAG: runTag } : {}),
-    ...(appEnvironment === 'beta' && !guestMode && !navigationMode
-      ? {
-          SHOWPASS_CUSTOMER_EMAIL: customer().userEmail,
-          SHOWPASS_CUSTOMER_PASSWORD: customer().userPassword,
-        }
-      : {}),
-    ...(organizer
-      ? {
-          SHOWPASS_ORGANIZER_EMAIL: organizer.userEmail,
-          SHOWPASS_ORGANIZER_PASSWORD: organizer.userPassword,
-        }
-      : {}),
-    ...(guest
-      ? {
-          PUBLIC_GUEST_EMAIL: guest.email,
-          PUBLIC_GUEST_NAME: guest.name,
-          PUBLIC_GUEST_PHONE: guest.phone,
-        }
-      : {}),
+
+const paths = {
+  'public-guest': {
+    appium: e2eSpecs.publicPurchase,
+    detox: 'tests/hybrid/checkout/ios/public-guest.test.cjs',
   },
+  'public-login': {
+    appium: e2eSpecs.publicLoginPurchase,
+    detox: 'tests/hybrid/checkout/ios/public-login.test.cjs',
+  },
+  'native-login': { appium: e2eSpecs.qaSignIn, detox: 'tests/native/auth/ios/native-sign-in.test.cjs' },
+  dashboard: { appium: e2eSpecs.organizerNavigation, detox: 'tests/native/organizer/ios/dashboard.test.cjs' },
+};
+const spec = paths[mode][runner];
+const child =
+  runner === 'appium'
+    ? spawn(resolve('node_modules/.bin/wdio'), ['run', './wdio.conf.ts', '--spec', spec], {
+        env,
+        stdio: 'inherit',
+      })
+    : spawn('npm', ['--prefix', 'detox', 'run', 'test:spec', '--', spec], { env, stdio: 'inherit' });
+child.on('error', (error) => {
+  console.error(`Could not start ${runner}: ${error.message}`);
+  process.exitCode = 1;
 });
 child.on('exit', (code, signal) => {
   if (signal) process.kill(process.pid, signal);

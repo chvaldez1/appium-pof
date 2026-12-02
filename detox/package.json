@@ -1,0 +1,14 @@
+{
+  "name": "showpass-detox",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test:spec": "detox test --config-path ./detox.config.cjs",
+    "test:discovery": "jest --config jest.config.cjs --listTests"
+  },
+  "devDependencies": {
+    "@jest/globals": "29.7.0",
+    "detox": "20.51.3",
+    "jest": "29.7.0"
+  }
+}

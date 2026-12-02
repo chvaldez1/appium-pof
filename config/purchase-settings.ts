@@ -1,6 +1,11 @@
 import '@config/local-env.ts';
 import assert from 'node:assert/strict';
-import type { OrganizerCredentials } from '@api/purchase-invoices.ts';
+import type { OrganizerCredentials } from '@purchase/invoices.ts';
+
+export type CheckoutMode = 'guest' | 'login';
+export type PurchaseCustomer =
+  | { mode: 'guest'; email: string; name: string; phone: string }
+  | { mode: 'login'; email: string; password: string };
 
 export function isPurchaseDryRun(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.DRY_RUN === '1';
@@ -11,21 +16,32 @@ export function purchaseRunTag(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 // The launcher resolves fixture data before starting the WebdriverIO process.
-export function readPublicPurchaseInputs(env: NodeJS.ProcessEnv = process.env): {
-  guest: { email: string; name: string; phone: string };
+export function readPublicPurchaseInputs(
+  mode: CheckoutMode,
+  env: NodeJS.ProcessEnv = process.env,
+): {
+  customer: PurchaseCustomer;
   credentials: OrganizerCredentials;
 } {
-  const email = env.PUBLIC_GUEST_EMAIL;
-  const name = env.PUBLIC_GUEST_NAME;
-  const phone = env.PUBLIC_GUEST_PHONE;
   const organizerEmail = env.SHOWPASS_ORGANIZER_EMAIL;
   const organizerPassword = env.SHOWPASS_ORGANIZER_PASSWORD;
   assert.ok(
-    email && name && phone && organizerEmail && organizerPassword,
-    'Run through scripts/run-with-playwright-fixtures.ts public or provide guest and Organizer environment values.',
+    organizerEmail && organizerPassword,
+    'Set SHOWPASS_ORGANIZER_EMAIL and SHOWPASS_ORGANIZER_PASSWORD for order verification.',
   );
-  return {
-    guest: { email, name, phone },
-    credentials: { userEmail: organizerEmail, userPassword: organizerPassword },
-  };
+  const credentials = { userEmail: organizerEmail, userPassword: organizerPassword };
+  if (mode === 'login') {
+    const email = env.PUBLIC_CUSTOMER_EMAIL;
+    const password = env.PUBLIC_CUSTOMER_PASSWORD;
+    assert.ok(
+      email && password,
+      'Set PUBLIC_CUSTOMER_EMAIL and PUBLIC_CUSTOMER_PASSWORD for a fresh Beta buyer.',
+    );
+    return { customer: { mode, email, password }, credentials };
+  }
+  const email = env.PUBLIC_GUEST_EMAIL;
+  const name = env.PUBLIC_GUEST_NAME;
+  const phone = env.PUBLIC_GUEST_PHONE;
+  assert.ok(email && name && phone, 'Set PUBLIC_GUEST_EMAIL, PUBLIC_GUEST_NAME, and PUBLIC_GUEST_PHONE.');
+  return { customer: { mode, email, name, phone }, credentials };
 }

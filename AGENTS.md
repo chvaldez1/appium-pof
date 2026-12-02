@@ -1,15 +1,15 @@
-# Appium QA Agent Guide
+# Mobile QA Agent Guide
 
 ## Code boundaries
 
-- `appium/tests/native/`, `appium/tests/hybrid/`, and `appium/tests/mobile-web/` contain runnable `.spec.ts` E2E tests. Put iOS-only journeys under `ios/` within their business area. `appium/tests/unit/` contains `.test.ts` Node tests and is excluded from WebdriverIO.
+- `appium/tests/` contains runnable `.spec.ts` E2E tests. `detox/tests/` contains runnable `.test.cjs` E2E tests. Put iOS-only journeys under `ios/` within their business area. `appium/tests/unit/` contains `.test.ts` Node tests and is excluded from WebdriverIO.
 - `appium/src/screens/native/<platform>/` contains native controls and selectors. Keep `XCUIElementType` selectors in `ios/` and Android selectors in `android/` when implemented.
 - `appium/src/screens/webviews/` contains WebView page objects shared across platforms. A WebView is embedded web content inside a native app; switch into its context before calling those page objects.
-- `appium/src/flows/<business-area>/ios/` joins iOS screens into a journey. Keep a native and WebView journey cohesive. Platform-independent purchase verification lives in `appium/src/flows/purchase/`.
-- `appium/src/api/` owns backend requests. `appium/src/data/` owns Appium-specific inputs, account-source parsing, and functions for generated values. `appium/src/support/` owns driver utilities, device selection, assertions, and run artifacts. `appium/src/setup/` owns runner hooks.
+- `appium/src/flows/<business-area>/ios/` joins iOS screens into a journey. Keep a native and WebView journey cohesive. Platform-independent order verification and purchase lifecycle code live in `support/purchase/`.
+- `support/purchase/invoices.ts` owns purchase backend requests. `appium/src/data/` owns Appium-specific inputs, account-source parsing, and functions for generated values. `appium/src/support/` owns driver utilities, device selection, assertions, and run artifacts. `appium/src/setup/` owns runner hooks.
 - `test-data/` holds shared fixtures. Commit Beta fixtures and the Local template. Keep machine-specific `test-data/local/fixtures.json` ignored.
 - `config/` owns WebdriverIO options, platform capabilities, app-build verification, targets, and waits. Root `wdio.conf.ts` remains the compatibility entry point; register E2E spec paths in `config/specs.ts`.
-- Use the `@screens/`, `@flows/`, `@api/`, `@data/`, `@support/`, `@setup/`, `@config/`, `@scripts/`, `@tests/`, and `@test-data/` aliases defined in `tsconfig.json` for internal imports. Do not add deep relative imports or forwarding helper modules to hide paths.
+- Use the `@screens/`, `@flows/`, `@data/`, `@support/`, `@setup/`, `@config/`, `@scripts/`, `@tests/`, `@purchase/`, `@detox/`, and `@test-data/` aliases defined in `tsconfig.json` for internal imports. Do not add deep relative imports or forwarding helper modules to hide paths.
 - Model a screen or WebView as a small, stateless WebdriverIO page object with lazy selector getters and meaningful user actions. Specs assert outcomes, flows coordinate screens and native/WebView contexts, and page objects own their own selectors. Keep credentials, API calls, fixture data, and session lifecycle out of page objects.
 - Share code only when behavior and selectors are actually common. Pass a scenario into shared purchase checks; do not import one Event fixture inside a reusable verifier.
 - Use typed objects for fixed fixtures and a small function for values generated per run. Do not add a factory class for static data.
@@ -20,7 +20,7 @@
 ## Local resource use
 
 - Run one operation at a time. Do not overlap builds, test runs, formatting, or quality checks.
-- Keep only the selected simulator booted. Run the iOS version matrix sequentially and shut down each owned simulator before starting the next.
+- Keep only the selected simulator booted.
 - After an interruption, inspect owned work before starting more. Never terminate unrelated processes.
 
 ## Blockers and queued work

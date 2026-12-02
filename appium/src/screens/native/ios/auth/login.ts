@@ -1,14 +1,18 @@
 import { $, browser } from '@wdio/globals';
 import { appId, applicationState, timeoutMs } from '@config/test-settings.ts';
 import { enterIosText } from '@support/input/ios-text-input.ts';
+import { xpathLiteral } from '@support/selectors/xpath-literal.ts';
+import loginScreen from '@test-data/login-screen.json' with { type: 'json' };
 
 class IosLoginPage {
   get welcome() {
-    return $('~Welcome Back');
+    return $(`~${loginScreen.welcomeTitle}`);
   }
 
   get email() {
-    return $('//XCUIElementTypeTextField[contains(@name,"Email") or @value="Email address"]');
+    return $(
+      `//XCUIElementTypeTextField[contains(@name,"Email") or @value=${xpathLiteral(loginScreen.emailPlaceholder)}]`,
+    );
   }
 
   get password() {
@@ -16,7 +20,7 @@ class IosLoginPage {
   }
 
   get submit() {
-    return $('~Login');
+    return $(`~${loginScreen.loginButton}`);
   }
 
   async waitForOpen(): Promise<void> {

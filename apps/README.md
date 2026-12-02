@@ -6,29 +6,9 @@ Use an Apple Silicon Mac with Xcode, an iOS simulator runtime, [nvm](https://git
 
 ## Install and run an already-built app
 
-### QA commands on Beta
-
-The QA commands use **Showpass Beta**, bundle ID `com.showpass.swift.beta`. The Beta scheme sets both the API and embedded site to `https://beta.showpass.com/`. Use `IOS_UDID` to choose an iPhone or iPad simulator.
-
-```sh
-nvm use
-npm run app:qa:install
-npm run test:qa:login
-```
-
-`test:qa:login` uses the Beta buyer fixture from the Playwright checkout and verifies **Personal info** on the authenticated Account screen. `test:qa:login-screen` opens the email field from a signed-out session. `test:qa:pos` installs the same Beta build, uses the Beta organizer fixture for a fresh login when needed, opens **Point of sale**, and checks for **Tickets**. Set `PLAYWRIGHT_REPO_PATH` if your Playwright checkout is in a different location from the repository default.
-
 ### Showpass Beta
 
-Once the matching app is at `apps/Showpass-Beta-Simulator.app`, run these commands from this repository root:
-
-```sh
-nvm use
-npm run app:install
-REUSE_INSTALLED_APP=1 npm run test:organizer:navigation
-```
-
-The commands use `IOS_UDID` from your ignored `.env.local`. To run organizer POS on an iPad, set the device for that run with `IOS_UDID=<your-ipad-simulator-udid> npm run test:qa:pos`.
+Set `APP_ENV=beta` and select a simulator with `IOS_UDID`. The default build is `apps/Showpass-Beta-Simulator.app`. Set `BETA_APP_PATH` for a different path. Run `npm run app:install` to install and open it, then choose a command from the [test guide](../docs/testing.md).
 
 The WebKit investigation used a 3.7.7 (195) simulator build from frontend commit `b73f94c397d22c75a7c6267b15b456c587b33880`. On the iOS 26.3 simulator, Google reCAPTCHA iOS SDK 18.9.1 crashed when Login opened. Updating the native SDK to 18.10.0-beta01 let the buyer sign in with Beta’s `enable_mobile_captcha` switch on. That prerelease dependency was specific to the investigation build.
 
@@ -53,11 +33,11 @@ Place the compatible Local build at `apps/Showpass-Local-Default-ID.app` or set 
 
 ```sh
 nvm use
-npm run app:local:install
-npm run app:local:open
+APP_ENV=local npm run app:install
+APP_ENV=local npm run app:open
 ```
 
-These commands select `APP_ENV=local` and use `IOS_UDID` from `.env.local` or the shell. The bundled JavaScript lets this build launch without Metro.
+Choose `IOS_UDID` in `.env.local` or the shell. The bundled JavaScript lets this build launch without Metro.
 
 ## 1. Set the build version
 

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import type { AppEnvironment } from '@config/environments.ts';
+import { appEnvironment, type AppEnvironment } from '@config/environments.ts';
+import { baseURL } from '@config/test-settings.ts';
 import { comicConAdult } from '@test-data/beta/single-day-events.ts';
 
 export interface SingleDayEvent {
@@ -11,6 +12,20 @@ export interface SingleDayEvent {
 
 export interface TestData {
   events: { singleDay: SingleDayEvent };
+}
+
+export type CheckoutScenario = Omit<SingleDayEvent, 'slug'> & { eventUrl: string; quantity: number };
+
+export function singleDayCheckout(): CheckoutScenario {
+  const { slug, eventName, ticketName, expectedCardTotalCents } =
+    loadTestData(appEnvironment).events.singleDay;
+  return {
+    eventUrl: new URL(`${slug}/`, baseURL).href,
+    eventName,
+    ticketName,
+    quantity: 1,
+    expectedCardTotalCents,
+  };
 }
 
 export function loadTestData(environment: AppEnvironment): TestData {

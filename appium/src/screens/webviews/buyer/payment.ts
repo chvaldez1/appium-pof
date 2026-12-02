@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { $, $$, browser } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
-import { expectedCardTotalText, type PurchaseScenario } from '@data/purchase-scenario.ts';
+import { expectedCardTotalText, type PurchaseScenario } from '@test-data/purchase-scenario.ts';
+import { advanceToPayment, checkoutContinue, checkoutProgress, checkoutStep } from '@purchase/checkout.ts';
 
 class PaymentWebviewPage {
   get manualAddress() {
@@ -22,6 +23,45 @@ class PaymentWebviewPage {
 
   addressField(id: string) {
     return $(`#checkout_billing_address_form_info_home_address_${id}`);
+  }
+
+  async advanceToPayment(): Promise<void> {
+    await advanceToPayment(
+      async (previous) => {
+        let step = previous;
+        await browser.waitUntil(
+          async () => {
+            const active = checkoutStep(
+              await browser.execute(
+                (selector) => document.querySelector(selector)?.getAttribute('data-testid') ?? null,
+                checkoutProgress,
+              ),
+            );
+            if (active) step = active;
+            return step !== previous;
+          },
+          { timeout: timeoutMs.customerLogin, timeoutMsg: `Checkout did not advance from ${previous}.` },
+        );
+        return step;
+      },
+      async () => {
+        let button: WebdriverIO.Element | undefined;
+        await browser.waitUntil(
+          async () => {
+            for (const item of await $$(checkoutContinue)) {
+              if ((await item.isDisplayed()) && (await item.isEnabled())) {
+                button = item;
+                return true;
+              }
+            }
+            return false;
+          },
+          { timeout: timeoutMs.uiNavigation, timeoutMsg: 'No enabled checkout Continue button.' },
+        );
+        assert.ok(button, 'No enabled checkout Continue button.');
+        await button.click();
+      },
+    );
   }
 
   async prepare(scenario: PurchaseScenario) {

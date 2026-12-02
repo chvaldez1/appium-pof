@@ -1,9 +1,10 @@
 import { $ } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
+import loginScreen from '@test-data/login-screen.json' with { type: 'json' };
 
 class BuyerAccountPage {
   get login() {
-    return $('~Login');
+    return $(`~${loginScreen.loginButton}`);
   }
 
   get personalInfo() {

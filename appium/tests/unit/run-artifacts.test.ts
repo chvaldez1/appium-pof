@@ -9,7 +9,7 @@ import {
   preparePurchaseRun,
   writePurchaseRunMarker,
   writePurchaseResult,
-} from '@support/artifacts/run-artifacts.ts';
+} from '@purchase/artifacts.ts';
 
 void test('keeps payment recovery markers separate across runs and reads the older marker shape', () => {
   const root = mkdtempSync(resolve(tmpdir(), 'appium-purchase-runs-'));

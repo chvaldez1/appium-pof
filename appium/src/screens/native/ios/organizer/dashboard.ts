@@ -1,6 +1,6 @@
 import { $, browser } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
-import { type OrganizerDestination } from '@data/static/organizer-navigation.ts';
+import { type OrganizerDestination } from '@test-data/organizer-navigation.ts';
 
 const tileAccessibilityNames: Record<OrganizerDestination['tile'], string> = {
   'Check in': 'check-in-icon Check in',

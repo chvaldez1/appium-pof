@@ -2,53 +2,29 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { target, baseURL, timeoutMs } from '@config/test-settings.ts';
 import { projectRoot } from '@config/project-paths.ts';
-import { defaultSpecForTarget } from '@config/specs.ts';
+import { e2eSpecs } from '@config/specs.ts';
 import { createSessionHooks } from '@setup/session-hooks.ts';
 
-const targets = ['desktop-safari', 'ios-safari', 'ios-app', 'android-app', 'ios-webview', 'android-webview'];
-if (!targets.includes(target)) throw new Error(`Unknown TARGET: ${target}`);
-const isAndroid = target.startsWith('android-');
-const isWebView = target.endsWith('-webview');
 const purchaseRun = process.env.PURCHASE_RUN === '1';
 const organizerNavigationRun = process.env.ORGANIZER_NAVIGATION_RUN === '1';
-const buyerNavigationRun = process.env.BUYER_NAVIGATION_RUN === '1';
-// Direct --spec runs can also reuse authenticated state or enter credentials.
-const sensitiveRun =
-  target.endsWith('-app') ||
-  target.endsWith('-webview') ||
-  purchaseRun ||
-  organizerNavigationRun ||
-  buyerNavigationRun;
-if (!isAndroid && process.platform !== 'darwin') {
+if (process.platform !== 'darwin') {
   throw new Error(`${target} requires macOS on the Appium host.`);
 }
 
-export function createSharedConfig(
-  capabilities: WebdriverIO.Capabilities,
-  driver: 'xcuitest' | 'uiautomator2' | 'safari',
-): WebdriverIO.Config {
+export function createSharedConfig(capabilities: WebdriverIO.Capabilities): WebdriverIO.Config {
   const output = resolve(
     process.env.APPIUM_SESSION_ARTIFACT_DIR ?? process.env.APPIUM_ARTIFACT_DIR ?? `artifacts/${target}`,
   );
-  for (const folder of ['appium', 'wdio', 'junit', 'screenshots']) {
+  for (const folder of ['appium', 'wdio', 'junit']) {
     mkdirSync(resolve(output, folder), { recursive: true });
   }
-  const serverArgs: {
-    address: string;
-    useDrivers: string;
-    logLevel: string;
-    config?: string;
-    allowInsecure?: string;
-  } = {
+  const serverArgs = {
     address: '127.0.0.1',
-    useDrivers: driver,
+    useDrivers: 'xcuitest',
     // The service detects readiness from Appium's INFO listener message.
     logLevel: 'info',
-    ...(sensitiveRun ? { config: './config/appium-sensitive.json' } : {}),
+    config: './config/appium-sensitive.json',
   };
-  if (isAndroid && isWebView) {
-    serverArgs.allowInsecure = 'uiautomator2:chromedriver_autodownload';
-  }
   return {
     runner: 'local',
     rootDir: projectRoot,
@@ -57,11 +33,11 @@ export function createSharedConfig(
     port: 4723,
     path: '/',
     maxInstances: 1,
-    specs: [defaultSpecForTarget(target)],
+    specs: [e2eSpecs.qaSignIn],
     exclude: [resolve(projectRoot, 'appium/tests/unit/**')],
     capabilities: [capabilities],
     baseUrl: baseURL,
-    logLevel: sensitiveRun ? 'silent' : 'info',
+    logLevel: 'silent',
     outputDir: resolve(output, 'wdio'),
     waitforTimeout: timeoutMs.uiNavigation,
     connectionRetryTimeout: timeoutMs.connectionRetry,
@@ -91,6 +67,6 @@ export function createSharedConfig(
         },
       ],
     ],
-    ...createSessionHooks({ target, output, sensitiveRun, deferSystemPrompts: organizerNavigationRun }),
+    ...createSessionHooks({ target, output, deferSystemPrompts: organizerNavigationRun }),
   };
 }

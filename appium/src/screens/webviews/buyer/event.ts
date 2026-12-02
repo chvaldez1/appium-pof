@@ -1,10 +1,12 @@
 import { $, browser } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
+import { xpathLiteral } from '@support/selectors/xpath-literal.ts';
+import eventWebview from '@test-data/event-webview.json' with { type: 'json' };
 
 class EventWebviewPage {
   get buyTickets() {
     return $(
-      '//button[contains(translate(normalize-space(.),"abcdefghijklmnopqrstuvwxyz","ABCDEFGHIJKLMNOPQRSTUVWXYZ"),"BUY TICKETS")]',
+      `//button[contains(translate(normalize-space(.),"abcdefghijklmnopqrstuvwxyz","ABCDEFGHIJKLMNOPQRSTUVWXYZ"),${xpathLiteral(eventWebview.buyTickets)})]`,
     );
   }
 

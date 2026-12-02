@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listPurchaseInvoices, type PurchaseInvoice } from '@api/purchase-invoices.ts';
-import {
-  assertPurchaseItem,
-  selectVerifiedInvoice,
-  waitForIssuedTicket,
-} from '@flows/purchase/verify-purchase.ts';
-import { adultTicketPurchase } from '@data/purchase-scenario.ts';
+import { listPurchaseInvoices, type PurchaseInvoice } from '@purchase/invoices.ts';
+import { assertPurchaseItem, selectVerifiedInvoice, waitForIssuedTicket } from '@purchase/verify.ts';
+import { adultTicketPurchase } from '@test-data/purchase-scenario.ts';
 
 const invoice: PurchaseInvoice = {
   id: 72,
@@ -89,6 +85,7 @@ void test('uses the supplied scenario for a different purchase', () => {
     venue: 42,
     venue_id: 42,
     final_amount: '30.00',
+    amount_paid: '30.00',
   };
   assert.equal(selectVerifiedInvoice([otherInvoice], { ...query, scenario }), otherInvoice);
   const item = {

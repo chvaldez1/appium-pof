@@ -12,14 +12,12 @@ import {
 export function createSessionHooks({
   target,
   output,
-  sensitiveRun,
   deferSystemPrompts = false,
 }: {
   target: string;
   output: string;
-  sensitiveRun: boolean;
   deferSystemPrompts?: boolean;
-}): Pick<WebdriverIO.Config, 'before' | 'afterTest'> {
+}): Pick<WebdriverIO.Config, 'before'> {
   return {
     before: async function () {
       if (target === 'ios-app') {
@@ -45,18 +43,6 @@ export function createSessionHooks({
           2,
         ),
       );
-    },
-    afterTest: async function (test, context, { passed }) {
-      // These sessions enter card or account details; retain JUnit without command logs or UI captures.
-      if (sensitiveRun) return;
-      const name = test.title.replace(/[^a-z0-9-]/gi, '_').slice(0, 90);
-      try {
-        await browser.saveScreenshot(
-          resolve(output, 'screenshots', `${Date.now()}-${passed ? 'pass' : 'fail'}-${name}.png`),
-        );
-      } catch (error) {
-        console.warn(`Screenshot unavailable: ${String(error)}`);
-      }
     },
   };
 }

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { $, browser } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
+import eventWebview from '@test-data/event-webview.json' with { type: 'json' };
 
 class IosEventDetailsPage {
   get buyTickets() {
-    return $('~BUY TICKETS');
+    return $(`~${eventWebview.buyTickets}`);
   }
 
   async waitForEvent(name: string): Promise<void> {

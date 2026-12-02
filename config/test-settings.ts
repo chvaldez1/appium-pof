@@ -1,7 +1,7 @@
 import iosBuilds from '@config/app-build.json' with { type: 'json' };
 import { appEnvironment, environment } from '@config/environments.ts';
 
-export const target = process.env.TARGET || 'desktop-safari';
+export const target = process.env.TARGET || 'ios-app';
 const legacyLocalIosApps = {
   [iosBuilds.iosLocal.bundleId]: {
     build: iosBuilds.iosLocal,
@@ -23,15 +23,7 @@ export const iosAppPath =
     : (process.env.BETA_APP_PATH ?? process.env.APP_PATH)) ??
   legacyLocalIosApp?.appPath ??
   environment.iosAppPath;
-export const appId =
-  process.env.APP_ID ||
-  (target.endsWith('-webview')
-    ? 'com.example.showpasswebview'
-    : target === 'ios-app'
-      ? iosBuild.bundleId
-      : target === 'android-app'
-        ? 'com.showpass.android.beta'
-        : '');
+export const appId = process.env.APP_ID || iosBuild.bundleId;
 const legacyIosURL = target === 'ios-app' ? legacyLocalIosApp?.url : undefined;
 export const baseURL = legacyIosURL ?? environment.siteURL;
 export const apiURL = legacyIosURL ?? environment.apiURL;

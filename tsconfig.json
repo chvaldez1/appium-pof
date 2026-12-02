@@ -12,15 +12,23 @@
     "paths": {
       "@screens/*": ["./appium/src/screens/*"],
       "@flows/*": ["./appium/src/flows/*"],
-      "@api/*": ["./appium/src/api/*"],
       "@data/*": ["./appium/src/data/*"],
       "@support/*": ["./appium/src/support/*"],
       "@setup/*": ["./appium/src/setup/*"],
       "@config/*": ["./config/*"],
       "@scripts/*": ["./scripts/*"],
       "@tests/*": ["./appium/tests/*"],
+      "@purchase/*": ["./support/purchase/*"],
+      "@detox/*": ["./detox/support/*"],
       "@test-data/*": ["./test-data/*"]
     }
   },
-  "include": ["wdio.conf.ts", "config/**/*.ts", "scripts/**/*.ts", "appium/**/*.ts", "test-data/**/*.ts"]
+  "include": [
+    "wdio.conf.ts",
+    "config/**/*.ts",
+    "scripts/**/*.ts",
+    "support/**/*.ts",
+    "appium/**/*.ts",
+    "test-data/**/*.ts"
+  ]
 }

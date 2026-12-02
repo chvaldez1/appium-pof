@@ -1,18 +1,9 @@
 import assert from 'node:assert/strict';
 import { $, browser } from '@wdio/globals';
 import { pauseMs, timeoutMs } from '@config/test-settings.ts';
-import {
-  expectedCardTotalText,
-  type CheckoutScenario,
-  type PurchaseScenario,
-} from '@data/purchase-scenario.ts';
+import { expectedCardTotalText, type PurchaseScenario } from '@test-data/purchase-scenario.ts';
 import { enterIosText } from '@support/input/ios-text-input.ts';
-
-export const checkoutStepText = {
-  guestDetailsComplete: '2 of 4',
-  addOnsComplete: '3 of 4',
-  payment: '4 of 4',
-} as const;
+import type { CheckoutScenario } from '@test-data/fixtures.ts';
 
 class IosGuestCheckoutPage {
   async waitForTotal(
@@ -77,14 +68,6 @@ class IosGuestCheckoutPage {
     return $('//XCUIElementTypeTextField[@name="Credit or debit card CVC/CVV"]');
   }
 
-  get manualAddress() {
-    return $('//XCUIElementTypeButton[@name="Enter address manually"]');
-  }
-
-  get addressLineOne() {
-    return $('//XCUIElementTypeTextField[@name="Address line 1"]');
-  }
-
   get password() {
     return $('//XCUIElementTypeSecureTextField[@name="Password"]');
   }
@@ -99,7 +82,7 @@ class IosGuestCheckoutPage {
     await this.continueAsGuest.click();
   }
 
-  async advanceGuestToCreditCard(guest: { name: string; email: string; phone: string }): Promise<void> {
+  async enterGuestDetails(guest: { name: string; email: string; phone: string }): Promise<void> {
     assert.ok(guest.name && guest.email && guest.phone, 'Guest name, email, and phone are required.');
     await this.startGuest();
     await browser.pause(pauseMs.guestForm);
@@ -111,41 +94,9 @@ class IosGuestCheckoutPage {
     await this.continueButton.click();
     await this.confirmButton.waitForDisplayed({ timeout: timeoutMs.uiControl });
     await this.confirmButton.click();
-    await browser.waitUntil(
-      async () => (await browser.getPageSource()).includes(checkoutStepText.guestDetailsComplete),
-      { timeout: timeoutMs.uiNavigation, timeoutMsg: 'Guest details did not advance to step 2' },
-    );
-    console.log('Public checkout: guest details accepted.');
-    await this.continueButton.waitForEnabled({ timeout: timeoutMs.uiControl });
-    await this.continueButton.click();
-    await browser.waitUntil(
-      async () => (await browser.getPageSource()).includes(checkoutStepText.addOnsComplete),
-      { timeout: timeoutMs.uiNavigation, timeoutMsg: 'Checkout did not advance past optional add-ons' },
-    );
-    console.log('Public checkout: optional add-ons rendered.');
-    await this.continueButton.waitForEnabled({ timeout: timeoutMs.uiControl });
-    await this.continueButton.click();
-    try {
-      await browser.waitUntil(
-        async () => (await browser.getPageSource()).includes(checkoutStepText.payment),
-        {
-          timeout: timeoutMs.uiNavigation,
-          timeoutMsg: 'Checkout did not advance to payment',
-        },
-      );
-    } catch (error) {
-      const source = await browser.getPageSource();
-      const lastStep = Object.values(checkoutStepText)
-        .filter((text) => source.includes(text))
-        .join(', ');
-      throw new Error(
-        `Guest checkout did not advance to payment (visible step: ${lastStep || 'unknown'}); no payment was submitted.`,
-        {
-          cause: error,
-        },
-      );
-    }
-    console.log('Public checkout: payment step rendered.');
+  }
+
+  async chooseCreditCard(): Promise<void> {
     await this.terms.waitForDisplayed({ timeout: timeoutMs.uiControl });
     await this.terms.click();
     await browser.execute('mobile: swipe', { direction: 'up' });
@@ -161,23 +112,11 @@ class IosGuestCheckoutPage {
     await this.cardCvc.setValue(card.cvc);
   }
 
-  async openManualAddress(): Promise<void> {
-    await this.manualAddress.waitForDisplayed({ timeout: timeoutMs.uiControl });
-    await this.manualAddress.click();
-    await this.addressLineOne.waitForDisplayed({ timeout: timeoutMs.uiControl });
-  }
-
   async signInCustomer(email: string, password: string): Promise<void> {
+    await this.email.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
     await enterIosText(await this.email, email);
     await this.password.setValue(password);
     await this.logIn.click();
-    await browser.waitUntil(
-      async () => (await browser.getPageSource()).includes(checkoutStepText.guestDetailsComplete),
-      {
-        timeout: timeoutMs.customerLogin,
-        timeoutMsg: 'Checkout did not advance after the Customer logged in',
-      },
-    );
   }
 }
 

@@ -2,13 +2,14 @@ import { $ } from '@wdio/globals';
 import { timeoutMs } from '@config/test-settings.ts';
 import { xpathLiteral } from '@support/selectors/xpath-literal.ts';
 import { enterIosText } from '@support/input/ios-text-input.ts';
+import eventWebview from '@test-data/event-webview.json' with { type: 'json' };
 
 class IosExplorePage {
   get searchButton() {
-    return $('~Search location or event');
+    return $(`~${eventWebview.searchPrompt}`);
   }
   get searchField() {
-    return $('//XCUIElementTypeTextField[@placeholderValue="Search location or event"]');
+    return $(`//XCUIElementTypeTextField[@placeholderValue=${xpathLiteral(eventWebview.searchPrompt)}]`);
   }
   get searchSubmit() {
     return $('//XCUIElementTypeButton[@name="Search"]');

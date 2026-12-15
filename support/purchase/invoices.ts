@@ -12,7 +12,8 @@ export interface PurchaseInvoice {
   amount_paid: string | number; // Organizer settlement amount.
   final_amount: string | number;
   items_total_amount: string | number;
-  card_last4: string;
+  payment_type?: number;
+  card_last4: string | null;
   charge_id?: string | null;
   is_refunded?: boolean;
   purchase_source_platform: string;

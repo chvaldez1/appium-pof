@@ -26,22 +26,20 @@ type PreparePurchase = (
 type PreparePointOfSalePurchase = (
   customer: Extract<PurchaseCustomer, { mode: 'guest' }>,
   scenario: PurchaseScenario,
-) => Promise<{ submit: () => Promise<true> }>;
+) => Promise<{ submit: () => Promise<true>; cashTotalCents?: number }>;
 
 export async function runPublicPurchase(mode: CheckoutMode, prepare: PreparePurchase): Promise<void> {
   await runPurchase(mode, 'Public checkout', adultTicketPurchase.expectedPublicSource, prepare);
 }
 
-export async function runPointOfSalePurchase(prepare: PreparePointOfSalePurchase): Promise<void> {
-  await runPurchase(
-    'guest',
-    'Mobile Point of Sale',
-    adultTicketPurchase.expectedMobileBoxOfficeSource,
-    (customer, scenario) => {
-      assert.equal(customer.mode, 'guest');
-      return prepare(customer, scenario);
-    },
-  );
+export async function runPointOfSalePurchase(
+  prepare: PreparePointOfSalePurchase,
+  expectedSource: string = adultTicketPurchase.expectedMobileBoxOfficeSource,
+): Promise<void> {
+  await runPurchase('guest', 'Mobile Point of Sale', expectedSource, (customer, scenario) => {
+    assert.equal(customer.mode, 'guest');
+    return prepare(customer, scenario);
+  });
 }
 
 async function runPurchase(
@@ -51,7 +49,7 @@ async function runPurchase(
   prepare: (
     customer: PurchaseCustomer,
     scenario: PurchaseScenario,
-  ) => Promise<{ submit: () => Promise<string | true | undefined> }>,
+  ) => Promise<{ submit: () => Promise<string | true | undefined>; cashTotalCents?: number }>,
 ): Promise<void> {
   requireBetaEnvironment(label);
   const scenario = adultTicketPurchase;
@@ -76,7 +74,8 @@ async function runPurchase(
   }
 
   // Kept locally even if payment succeeds but later UI/API verification fails.
-  writePurchaseRunMarker({ runTag, email, startedAt: createdAfter.toISOString() });
+  const { cashTotalCents } = prepared;
+  writePurchaseRunMarker({ runTag, email, startedAt: createdAfter.toISOString(), cashTotalCents });
   console.log(`${label}: submitting one test payment.`);
   let confirmation: string | true | undefined;
   let checkoutError: unknown;
@@ -91,6 +90,7 @@ async function runPurchase(
     createdAfter,
     expectedSource,
     scenario,
+    cashTotalCents,
     request,
   });
   const result = {
@@ -98,6 +98,7 @@ async function runPurchase(
     venueId: invoice.venue_id,
     customerTotal: invoice.final_amount,
     source: invoice.purchase_source_platform,
+    paymentType: invoice.payment_type,
     cardLast4: invoice.card_last4,
     chargeIdPresent: Boolean(invoice.charge_id),
     uiConfirmed: confirmation === true || confirmation === invoice.transaction_id,

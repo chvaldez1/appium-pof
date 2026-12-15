@@ -7,6 +7,7 @@ export interface PurchaseRunMarker {
   runTag: string;
   email: string;
   startedAt: string;
+  cashTotalCents?: number;
 }
 
 export const purchaseArtifactRoot = resolve(
@@ -68,5 +69,17 @@ export function readPurchaseRunMarker(
     marker.startedAt && !Number.isNaN(Date.parse(marker.startedAt)),
     'The saved purchase run has no valid start time.',
   );
+  if (marker.cashTotalCents !== undefined) {
+    assert.ok(
+      Number.isSafeInteger(marker.cashTotalCents) && marker.cashTotalCents > 0,
+      'The saved purchase run has no valid cash total.',
+    );
+    return {
+      runTag,
+      email: marker.email,
+      startedAt: marker.startedAt,
+      cashTotalCents: marker.cashTotalCents,
+    };
+  }
   return { runTag, email: marker.email, startedAt: marker.startedAt };
 }

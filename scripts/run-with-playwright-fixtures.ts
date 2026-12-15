@@ -5,7 +5,7 @@ import { appEnvironment, requireBetaEnvironment } from '@config/environments.ts'
 import { e2eSpecs } from '@config/specs.ts';
 import { getPurchaseItems, listPurchaseInvoices, signInForInvoiceReads } from '@purchase/invoices.ts';
 import { assertPurchaseItem, selectVerifiedInvoice, waitForIssuedTicket } from '@purchase/verify.ts';
-import { adultTicketPurchase } from '@test-data/purchase-scenario.ts';
+import { adultTicketPurchase, expectedIpadCashSource } from '@test-data/purchase-scenario.ts';
 import { purchaseRunDirectory, readPurchaseRunMarker, writePurchaseResult } from '@purchase/artifacts.ts';
 import {
   parsePlaywrightAccount,
@@ -43,12 +43,13 @@ if (
   mode !== 'public-login' &&
   mode !== 'native-login' &&
   mode !== 'dashboard' &&
+  mode !== 'ipad-pos' &&
   mode !== 'pos-purchase' &&
   mode !== 'recover-public' &&
   mode !== 'recover-pos'
 ) {
   throw new Error(
-    'Choose public-guest, public-login, native-login, dashboard, pos-purchase, recover-public, or recover-pos.',
+    'Choose public-guest, public-login, native-login, dashboard, ipad-pos, pos-purchase, recover-public, or recover-pos.',
   );
 }
 const organizerAccount = () =>
@@ -66,16 +67,24 @@ if (mode === 'recover-public' || mode === 'recover-pos') {
   if (!marker) {
     throw new Error(`No recovery marker exists for ${runTag}; no purchase can be attributed to this run.`);
   }
+  const { cashTotalCents } = marker;
+  if (cashTotalCents !== undefined && mode !== 'recover-pos') {
+    throw new Error('Recover the iPad cash order with npm run recover:pos.');
+  }
+  const expectedSource =
+    mode === 'recover-public'
+      ? adultTicketPurchase.expectedPublicSource
+      : cashTotalCents === undefined
+        ? adultTicketPurchase.expectedMobileBoxOfficeSource
+        : expectedIpadCashSource;
   const request = await signInForInvoiceReads(organizerAccount());
   const invoices = await listPurchaseInvoices(adultTicketPurchase.venueId, marker.email, request);
   const verified = selectVerifiedInvoice(invoices, {
     email: marker.email,
     createdAfter: new Date(marker.startedAt),
-    expectedSource:
-      mode === 'recover-pos'
-        ? adultTicketPurchase.expectedMobileBoxOfficeSource
-        : adultTicketPurchase.expectedPublicSource,
+    expectedSource,
     scenario: adultTicketPurchase,
+    cashTotalCents,
   });
   if (!verified) throw new Error('The exact Appium order did not pass invoice verification.');
   const items = await getPurchaseItems(verified, request);
@@ -86,6 +95,7 @@ if (mode === 'recover-public' || mode === 'recover-pos') {
     venueId: verified.venue_id,
     customerTotal: verified.final_amount,
     source: verified.purchase_source_platform,
+    paymentType: verified.payment_type,
     cardLast4: verified.card_last4,
     chargeIdPresent: Boolean(verified.charge_id),
     refunded: verified.is_refunded === true,
@@ -101,8 +111,9 @@ if (mode === 'recover-public' || mode === 'recover-pos') {
 
 const runner = process.argv[3] ?? 'appium';
 if (runner !== 'appium' && runner !== 'detox') throw new Error('Choose appium or detox.');
+if (mode === 'ipad-pos' && runner !== 'appium') throw new Error('The iPad POS test uses Appium.');
 const checkoutMode =
-  mode === 'public-guest' || mode === 'pos-purchase'
+  mode === 'public-guest' || mode === 'pos-purchase' || mode === 'ipad-pos'
     ? 'guest'
     : mode === 'public-login'
       ? 'login'
@@ -112,7 +123,8 @@ const env: NodeJS.ProcessEnv = {
   ...process.env,
   TARGET: 'ios-app',
   PURCHASE_RUN: checkoutMode ? '1' : '0',
-  ORGANIZER_NAVIGATION_RUN: mode === 'dashboard' || mode === 'pos-purchase' ? '1' : '0',
+  ORGANIZER_NAVIGATION_RUN:
+    mode === 'dashboard' || mode === 'pos-purchase' || mode === 'ipad-pos' ? '1' : '0',
 };
 
 if (checkoutMode) {
@@ -175,7 +187,7 @@ const paths = {
     detox: 'tests/native/organizer/ios/point-of-sale-purchase.test.cjs',
   },
 };
-const spec = paths[mode][runner];
+const spec = mode === 'ipad-pos' ? e2eSpecs.ipadPointOfSale : paths[mode][runner];
 const child =
   runner === 'appium'
     ? spawn(resolve('node_modules/.bin/wdio'), ['run', './wdio.conf.ts', '--spec', spec], {

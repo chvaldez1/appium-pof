@@ -60,6 +60,17 @@ void test('a native public checkout verifies Mobile and rejects a website order'
   assert.throws(() => selectVerifiedInvoice([invoice], mobileQuery), /purchase source/);
 });
 
+void test('cash checkout verifies the tender type and saved total without a gateway charge', () => {
+  const cash = { ...invoice, payment_type: 1, final_amount: '24.10', charge_id: null, card_last4: '' };
+  const cashQuery = { ...query, cashTotalCents: 2410 };
+  assert.equal(selectVerifiedInvoice([cash], cashQuery), cash);
+  assert.throws(() => selectVerifiedInvoice([{ ...cash, payment_type: 0 }], cashQuery), /must be Cash/);
+  assert.throws(
+    () => selectVerifiedInvoice([cash], { ...cashQuery, cashTotalCents: 2430 }),
+    /differs from the checkout total/,
+  );
+});
+
 void test('checks the saved Comic Con Adult item', () => {
   const item = {
     id: 19,

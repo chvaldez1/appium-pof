@@ -17,14 +17,17 @@ export function assertRateCard(scenario: PurchaseScenario): void {
   );
 }
 
+type InvoiceLookup = {
+  email: string;
+  createdAfter: Date;
+  expectedSource: string;
+  scenario: PurchaseScenario;
+  cashTotalCents?: number;
+};
+
 export function selectVerifiedInvoice(
   invoices: PurchaseInvoice[],
-  {
-    email,
-    createdAfter,
-    expectedSource,
-    scenario,
-  }: { email: string; createdAfter: Date; expectedSource: string; scenario: PurchaseScenario },
+  { email, createdAfter, expectedSource, scenario, cashTotalCents }: InvoiceLookup,
 ): PurchaseInvoice | undefined {
   const matches = invoices.filter(
     (invoice) =>
@@ -49,18 +52,25 @@ export function selectVerifiedInvoice(
     expectedSource,
     'The order has an unexpected purchase source.',
   );
-  assert.equal(
-    Math.round(Number(invoice.final_amount) * centsPerDollar),
-    scenario.expectedCardTotalCents,
-    `The charged amount differs from the ${scenario.eventName} ${scenario.ticketName} card rate.`,
-  );
-  assert.ok(invoice.charge_id?.trim(), 'The paid order has no gateway charge reference.');
+  const invoiceTotalCents = Math.round(Number(invoice.final_amount) * centsPerDollar);
+  if (cashTotalCents === undefined) {
+    assert.equal(
+      invoiceTotalCents,
+      scenario.expectedCardTotalCents,
+      `The charged amount differs from the ${scenario.eventName} ${scenario.ticketName} card rate.`,
+    );
+    assert.ok(invoice.charge_id?.trim(), 'The paid order has no gateway charge reference.');
+    assert.equal(
+      invoice.card_last4,
+      scenario.testCard.number.slice(-4),
+      'The saved card does not match the test card.',
+    );
+  } else {
+    const cashPaymentType = 1;
+    assert.equal(invoice.payment_type, cashPaymentType, 'The order payment type must be Cash.');
+    assert.equal(invoiceTotalCents, cashTotalCents, 'The cash order total differs from the checkout total.');
+  }
   assert.notEqual(invoice.is_refunded, true, 'The order is refunded.');
-  assert.equal(
-    invoice.card_last4,
-    scenario.testCard.number.slice(-4),
-    'The saved card does not match the test card.',
-  );
   assert.match(
     invoice.transaction_id,
     /^[0-9a-f]{2}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
@@ -69,14 +79,12 @@ export function selectVerifiedInvoice(
   return invoice;
 }
 
-export async function waitForVerifiedInvoice(options: {
-  email: string;
-  createdAfter: Date;
-  expectedSource: string;
-  scenario: PurchaseScenario;
-  request: InvoiceRequest;
-  timeoutMs?: number;
-}): Promise<PurchaseInvoice> {
+export async function waitForVerifiedInvoice(
+  options: InvoiceLookup & {
+    request: InvoiceRequest;
+    timeoutMs?: number;
+  },
+): Promise<PurchaseInvoice> {
   const deadline = Date.now() + (options.timeoutMs ?? timeoutMs.orderFinalization);
   while (Date.now() < deadline) {
     const invoices = await listPurchaseInvoices(options.scenario.venueId, options.email, options.request);

@@ -45,6 +45,9 @@ export const adultTicketPurchase = {
   expectedMobileBoxOfficeSource: 'psp_mobile_box_office',
 } satisfies PurchaseScenario;
 
+// The tablet cash path records the in-person POS source used by the iPad layout.
+export const expectedIpadCashSource = 'psp_square_qpos_oauth';
+
 export const centsPerDollar = 100;
 
 export function expectedCardTotalText(scenario: Pick<PurchaseScenario, 'expectedCardTotalCents'>): string {

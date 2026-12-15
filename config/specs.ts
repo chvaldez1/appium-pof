@@ -5,6 +5,7 @@ import { projectRoot } from '@config/project-paths.ts';
 export const e2eSpecs = {
   qaSignIn: resolve(projectRoot, 'appium/tests/native/auth/ios/qa-sign-in.spec.ts'),
   organizerNavigation: resolve(projectRoot, 'appium/tests/native/organizer/ios/organizer-navigation.spec.ts'),
+  ipadPointOfSale: resolve(projectRoot, 'appium/tests/native/organizer/ios/ipad-point-of-sale.spec.ts'),
   pointOfSalePurchase: resolve(
     projectRoot,
     'appium/tests/native/organizer/ios/point-of-sale-purchase.spec.ts',

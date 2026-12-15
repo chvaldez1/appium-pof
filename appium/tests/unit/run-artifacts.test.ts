@@ -19,6 +19,7 @@ void test('keeps payment recovery markers separate across runs and reads the old
       runTag: 'appium-102',
       email: 'qa+second@example.test',
       startedAt: '2026-10-04T10:01:00Z',
+      cashTotalCents: 2410,
     };
     for (const marker of [first, second]) {
       const path = purchaseRunDirectory(marker.runTag, root);

@@ -30,7 +30,13 @@ Prefix either command with `DRY_RUN=1` to stop at **Process order**. The Detox c
 
 Both dry runs passed on Showpass Beta 3.7.7 (195) on iOS 27 with `RESET_APP=0`. Appium used an existing Organizer session. Detox signed in from a signed-out state and used Appium once to dismiss the iOS **Save Password?** prompt during the run. Both verified one Adult ticket, the $25.46 total, and a tappable **Process order** button after Stripe card entry. Neither run submitted payment.
 
-A subsequent Detox run on the same build submitted one Beta test payment after a fresh Organizer sign-in. Appium dismissed the iOS password prompt. Detox verified the app confirmation, the $25.46 Mobile Point of Sale order for venue 1547, and one issued Comic Con Adult ticket.
+Both runners subsequently completed separate Beta test payments on the same build. Each verified the app confirmation, a $25.46 Mobile Point of Sale order for venue 1547, and one issued Comic Con Adult ticket. Appium reused the Organizer session. Detox used a fresh Organizer sign-in with Appium assistance for the iOS password prompt.
+
+## iPad Point of sale
+
+Select an iPad simulator with `IOS_UDID` and run `APP_ENV=beta npm run test:organizer:pos:ipad`. Appium searches for **Comic Con**, adds one **Adult** ticket, and enters a unique buyer email. It selects **None** for ticket and receipt delivery, chooses the $30 Cash preset, and submits **Checkout** once. It checks the app confirmation, verifies the saved cash total and venue, and checks that the ticket was issued.
+
+The full purchase passed on the iPad Pro 13-inch (M5) simulator on iPadOS 26.3.1 using Showpass Beta 3.7.7 (195), a retained Organizer session, and **Purchaser info** enabled. It verified a $20.00 cash order and one issued ticket. Use `npm run recover:pos` with the printed run tag if you need to check an uncertain payment.
 
 ## Order recovery
 

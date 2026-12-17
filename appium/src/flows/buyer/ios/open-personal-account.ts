@@ -30,6 +30,15 @@ async function openAccount(state: 'either' | 'signed-in' | 'signed-out'): Promis
   );
 }
 
+export async function openSignedOutBuyerAccount(): Promise<void> {
+  await browser.activateApp(appId);
+  await openAccount('either');
+  if (await buyerAccountPage.personalInfo.isDisplayed()) {
+    await buyerAccountPage.signOut();
+    await openAccount('signed-out');
+  }
+}
+
 export async function openPersonalBuyerAccount({
   email,
   password,

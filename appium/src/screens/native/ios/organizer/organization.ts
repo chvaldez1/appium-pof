@@ -21,7 +21,7 @@ class OrganizationSelectionPage {
     return $(`-ios predicate string:name == "list-item-avatar" AND label == ${JSON.stringify(name)}`);
   }
 
-  async select(name: string): Promise<void> {
+  async select(name: string, allowMissing = false): Promise<boolean> {
     await this.title.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
     if (!(await this.organization(name).isDisplayed())) {
       await this.search.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
@@ -30,8 +30,19 @@ class OrganizationSelectionPage {
         await browser.execute('mobile: hideKeyboard', { keys: ['search', 'Search'] });
       }
     }
-    await this.organization(name).waitForDisplayed({ timeout: timeoutMs.uiNavigation });
+    const notFound = `The organization ${name} was not listed.`;
+    const found = await this.organization(name)
+      .waitForDisplayed({
+        timeout: allowMissing ? timeoutMs.uiControl : timeoutMs.uiNavigation,
+        timeoutMsg: notFound,
+      })
+      .catch((error: unknown) => {
+        if (!allowMissing || !(error instanceof Error) || error.message !== notFound) throw error;
+        return false;
+      });
+    if (!found) return false;
     await this.organization(name).click();
+    return true;
   }
 }
 

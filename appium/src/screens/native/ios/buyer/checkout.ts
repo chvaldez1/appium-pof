@@ -17,10 +17,6 @@ class IosGuestCheckoutPage {
     );
   }
 
-  get email() {
-    return $('//XCUIElementTypeTextField[@name="Email address"]');
-  }
-
   get cardholderName() {
     return $('//XCUIElementTypeTextField[@placeholderValue="Name on card"]');
   }
@@ -37,26 +33,11 @@ class IosGuestCheckoutPage {
     return $('//XCUIElementTypeTextField[@name="Credit or debit card CVC/CVV"]');
   }
 
-  get password() {
-    return $('//XCUIElementTypeSecureTextField[@name="Password"]');
-  }
-
-  get logIn() {
-    return $('//XCUIElementTypeButton[@name="Log in"]');
-  }
-
   async fillCard(card: PurchaseScenario['testCard']): Promise<void> {
     await enterIosText(await this.cardholderName, card.nameOnCard);
     await this.cardNumber.setValue(card.number);
     await this.cardExpiry.setValue(card.expiry);
     await this.cardCvc.setValue(card.cvc);
-  }
-
-  async signInCustomer(email: string, password: string): Promise<void> {
-    await this.email.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
-    await enterIosText(await this.email, email);
-    await this.password.setValue(password);
-    await this.logIn.click();
   }
 }
 

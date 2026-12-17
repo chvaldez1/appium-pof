@@ -1,5 +1,6 @@
 import { browser } from '@wdio/globals';
 import { appId, timeoutMs } from '@config/test-settings.ts';
+import { openSignedOutBuyerAccount } from '@flows/buyer/ios/open-personal-account.ts';
 import { organizerDashboardPage } from '@screens/native/ios/organizer/dashboard.ts';
 import { iosLoginPage } from '@screens/native/ios/auth/login.ts';
 import { buyerAccountPage } from '@screens/native/ios/buyer/account.ts';
@@ -39,10 +40,11 @@ async function waitForScreen(candidates: Screen[], timeout: number, timeoutMsg: 
   return screen;
 }
 
-async function selectOrganization(): Promise<void> {
+async function selectOrganization(allowMissing = false): Promise<boolean> {
   await dismissPresentIosSystemPrompt(browser);
-  await organizationSelectionPage.select(organizationName);
+  if (!(await organizationSelectionPage.select(organizationName, allowMissing))) return false;
   await waitForScreen(['dashboard'], timeoutMs.pageLoad, 'The Organizer dashboard did not render.');
+  return true;
 }
 
 export async function openOrganizerDashboard({ allowLogin }: { allowLogin: boolean }): Promise<void> {
@@ -53,14 +55,13 @@ export async function openOrganizerDashboard({ allowLogin }: { allowLogin: boole
     );
   };
   await browser.activateApp(appId);
-  const screen = await waitForScreen(
+  let screen = await waitForScreen(
     ['dashboard', 'organization', 'menu', 'login', 'buyer'],
     timeoutMs.pageLoad,
     'The app did not show a usable starting screen.',
   );
   if (screen === 'dashboard') return reportReady('retained session');
-  if (screen === 'organization') {
-    await selectOrganization();
+  if (screen === 'organization' && (await selectOrganization(allowLogin))) {
     return reportReady('retained session');
   }
   if (screen === 'menu' && (await mainMenuPage.dashboard.isDisplayed())) {
@@ -70,8 +71,10 @@ export async function openOrganizerDashboard({ allowLogin }: { allowLogin: boole
       timeoutMs.uiNavigation,
       'Dashboard did not open after selecting it.',
     );
-    if (destination === 'organization') await selectOrganization();
-    return reportReady('retained session');
+    if (destination === 'dashboard' || (await selectOrganization(allowLogin))) {
+      return reportReady('retained session');
+    }
+    screen = destination;
   }
 
   if (!allowLogin) {
@@ -87,7 +90,7 @@ export async function openOrganizerDashboard({ allowLogin }: { allowLogin: boole
     if (screen === 'menu') {
       await mainMenuPage.openLogin();
     } else {
-      await buyerBottomBar.open('Account');
+      await openSignedOutBuyerAccount();
       await buyerAccountPage.openLogin();
     }
   }

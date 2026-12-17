@@ -19,10 +19,12 @@ export async function switchToWebview(
   driver: WebviewDriver,
   {
     matchesUrl,
+    beforeDiscovery,
     isReady = async () => true,
     description,
   }: {
     matchesUrl: (url: URL) => boolean;
+    beforeDiscovery?: () => Promise<unknown>;
     isReady?: () => Promise<boolean>;
     description: string;
   },
@@ -32,6 +34,7 @@ export async function switchToWebview(
     await driver.waitUntil(
       async () => {
         await driver.switchContext('NATIVE_APP');
+        await beforeDiscovery?.();
         const contexts = (await driver.getContexts()).map(contextId);
         for (const id of contexts) {
           if (!id?.startsWith('WEBVIEW')) continue;

@@ -19,6 +19,10 @@ class IosLoginPage {
     return $('//XCUIElementTypeSecureTextField[contains(@name,"Password") or @value="Password"]');
   }
 
+  get form() {
+    return $('//XCUIElementTypeScrollView[.//XCUIElementTypeSecureTextField[contains(@name,"Password")]]');
+  }
+
   get submit() {
     return $(`~${loginScreen.loginButton}`);
   }
@@ -45,17 +49,29 @@ class IosLoginPage {
     await enterIosText(await this.email, email);
     await this.password.click();
     await this.password.setValue(password);
-    if (await this.keyboardGo.isDisplayed()) {
+    const goUnavailable = 'The password keyboard did not expose Go.';
+    const goDisplayed = await this.keyboardGo
+      .waitForDisplayed({ timeout: timeoutMs.uiControl, timeoutMsg: goUnavailable })
+      .catch((error: unknown) => {
+        if (!(error instanceof Error) || error.message !== goUnavailable) throw error;
+        return false;
+      });
+    if (goDisplayed) {
+      console.log('Native login: tapping Go on the keyboard.');
       await this.keyboardGo.click();
       return;
     }
-    if (await browser.isKeyboardShown()) {
-      await this.welcome.click();
-      await browser.waitUntil(async () => !(await browser.isKeyboardShown()), {
-        timeout: timeoutMs.uiControl,
-        timeoutMsg: 'The login keyboard did not close before submission.',
-      });
+    const canTapLogin = async () =>
+      (await this.submit.getAttribute('hittable')) === 'true' && (await this.submit.isEnabled());
+    for (let swipe = 0; swipe < 3 && !(await canTapLogin()); swipe += 1) {
+      const form = await this.form;
+      await browser.execute('mobile: swipe', { direction: 'up', elementId: form.elementId });
     }
+    await browser.waitUntil(canTapLogin, {
+      timeout: timeoutMs.uiControl,
+      timeoutMsg: 'The native Login button did not become tappable.',
+    });
+    console.log('Native login: tapping the Login button.');
     await this.submit.click();
   }
 }

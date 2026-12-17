@@ -61,18 +61,22 @@ class PaymentWebviewPage {
     return $(`#checkout_billing_address_form_info_home_address_${id}`);
   }
 
+  async readCheckoutStep(): Promise<string | undefined> {
+    return checkoutStep(
+      await browser.execute(
+        (selector) => document.querySelector(selector)?.getAttribute('data-testid') ?? null,
+        checkoutProgress,
+      ),
+    );
+  }
+
   async advanceToPayment(): Promise<void> {
     await advanceToPayment(
       async (previous) => {
         let step = previous;
         await browser.waitUntil(
           async () => {
-            const active = checkoutStep(
-              await browser.execute(
-                (selector) => document.querySelector(selector)?.getAttribute('data-testid') ?? null,
-                checkoutProgress,
-              ),
-            );
+            const active = await this.readCheckoutStep();
             if (active) step = active;
             return step !== previous;
           },
@@ -145,11 +149,16 @@ class PaymentWebviewPage {
     }
 
     if (declineAvailable) {
-      assert.equal(
-        await browser.execute(refundProtectionOptOut, null, refundProtectionSection, true),
-        'selected',
-        'The Refund Protection decline option was no longer available.',
+      const option = await browser.execute(
+        refundProtectionOptOut,
+        null,
+        refundProtectionSection,
+        'element' as const,
       );
+      assert.ok(typeof option === 'object', 'The Refund Protection decline option was no longer available.');
+      const button = $(option);
+      await button.scrollIntoView();
+      await button.click();
     }
     if (!(await this.cardholderName.isDisplayed())) {
       await this.creditCardOption.waitForDisplayed({ timeout: timeoutMs.uiNavigation });
@@ -200,17 +209,8 @@ class PaymentWebviewPage {
 
     return {
       submitOnce: async (): Promise<void> => {
-        const clicked = await browser.execute(
-          (selector, index) => {
-            const button = document.querySelectorAll<HTMLButtonElement>(selector)[index];
-            if (!button || button.matches(':disabled, [aria-disabled="true"]')) return false;
-            button.click();
-            return true;
-          },
-          submitSelector,
-          submitIndex,
-        );
-        assert.ok(clicked, 'Complete transaction was unavailable when the payment was submitted.');
+        await submit.waitForEnabled({ timeout: timeoutMs.uiControl });
+        await submit.click();
       },
     };
   }

@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
-const { by, expect, web } = require('detox');
+const { by, element, expect, waitFor, web } = require('detox');
 const { setTimeout: delay } = require('node:timers/promises');
 const { openEvent, eventWebView } = require('@detox/event.cjs');
+const { submitNativeLogin } = require('@detox/native.cjs');
 const { projectModule } = require('@detox/project.cjs');
 const { buyTickets } = require('@test-data/event-webview.json');
 /** @type {typeof import('@config/test-settings.ts')} */
@@ -19,6 +20,7 @@ const {
   checkoutTermsCheckbox,
   checkoutTermsLink,
   guestCheckoutSelectors,
+  checkoutLoginSelectors,
   refundProtectionOptOut,
   refundProtectionSection,
 } = projectModule('@purchase/checkout.ts');
@@ -214,12 +216,18 @@ async function preparePublicPurchase(customer, scenario) {
     const confirmEmail = await control(guestCheckoutSelectors.confirmEmail);
     await confirmEmail.runScript((/** @type {HTMLButtonElement} */ button) => button.click());
   } else {
-    const email = testId('email-address-input');
-    const emailLoginButton = await findControl('button', 'Log in with Email');
-    if (emailLoginButton && !(await findControl(email))) await emailLoginButton.tap();
-    await fill(email, customer.email, 'the buyer email');
-    await fill(testId('password-input'), customer.password, 'the buyer password');
-    await press(testId('log-in-button'));
+    const emailLoginButton = await findControl('button', checkoutLoginSelectors.emailOption);
+    const emailField = await findControl(checkoutLoginSelectors.email);
+    if (emailField || emailLoginButton) {
+      if (emailLoginButton && !emailField) await emailLoginButton.tap();
+      await fill(checkoutLoginSelectors.email, customer.email, 'the buyer email');
+      await fill(checkoutLoginSelectors.password, customer.password, 'the buyer password');
+      await press(checkoutLoginSelectors.submit);
+    } else {
+      await press(checkoutLoginSelectors.submit);
+      await submitNativeLogin(customer.email, customer.password);
+      await waitFor(element(eventWebView)).toBeVisible().withTimeout(timeoutMs.customerLogin);
+    }
   }
 
   await advanceToPayment(

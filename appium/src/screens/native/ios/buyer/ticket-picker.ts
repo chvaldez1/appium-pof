@@ -23,6 +23,9 @@ class IosTicketPickerPage {
   incrementTicket(name: string) {
     return $(`${this.ticketControls(name)}//XCUIElementTypeButton[@name="Increment item quantity"]`);
   }
+  decrementTicket(name: string) {
+    return $(`${this.ticketControls(name)}//XCUIElementTypeButton[@name="Decrement item quantity"]`);
+  }
   get allQuantities() {
     return $$('~Enter a quantity');
   }
@@ -34,8 +37,28 @@ class IosTicketPickerPage {
     await this.incrementTicket(name).waitForDisplayed({ timeout: timeoutMs.uiControl });
     const quantities = await this.allQuantities;
     assert.ok((await quantities.length) > 0, 'No ticket quantity controls were shown.');
-    for (const field of quantities) {
-      assert.equal(await field.getValue(), emptyQuantity, 'Start with an empty basket; set RESET_APP=1.');
+    let initialTotal = 0;
+    for (const field of quantities) initialTotal += Number(await field.getValue());
+    const existingQuantity = await this.selectedQuantity(name).getValue();
+    if (initialTotal === quantity && existingQuantity === String(quantity)) {
+      console.log('Public checkout: clearing the previous test ticket selection.');
+      for (let count = 0; count < quantity; count += 1) await this.decrementTicket(name).click();
+      await browser.waitUntil(
+        () =>
+          this.selectedQuantity(name)
+            .getValue()
+            .then((value) => value === emptyQuantity),
+        {
+          timeout: timeoutMs.uiControl,
+          timeoutMsg: 'The previous ticket selection did not clear.',
+        },
+      );
+    } else {
+      assert.equal(
+        initialTotal,
+        0,
+        'Clear the existing ticket selection in checkout before starting the test.',
+      );
     }
     for (let count = 0; count < quantity; count += 1) await this.incrementTicket(name).click();
     assert.equal(await this.selectedQuantity(name).getValue(), String(quantity));

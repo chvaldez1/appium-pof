@@ -14,12 +14,18 @@ export const guestCheckoutSelectors = {
   continue: '[data-testid="submit-guest-form-button"]',
   confirmEmail: '[data-testid="confirm-email-button"]',
 } as const;
+export const checkoutLoginSelectors = {
+  emailOption: 'Log in with Email',
+  email: '[data-testid="email-address-input"]',
+  password: '[data-testid="password-input"]',
+  submit: '[data-testid="log-in-button"]',
+} as const;
 
 export function refundProtectionOptOut(
   root: ParentNode | null,
   sectionSelector: string,
-  select: boolean,
-): 'available' | 'selected' | 'waiting' {
+  select: boolean | 'element',
+): HTMLElement | 'available' | 'selected' | 'waiting' {
   const section = (root ?? document).querySelector(sectionSelector);
   if (!section) return 'waiting';
   // The provider puts its controls in shadow DOM, which Playwright locators traverse automatically.
@@ -31,6 +37,7 @@ export function refundProtectionOptOut(
       getComputedStyle(option).visibility === 'visible' &&
       !option.matches(':disabled, [aria-disabled="true"]')
     ) {
+      if (select === 'element') return option;
       if (!select) return 'available';
       option.scrollIntoView({ block: 'center' });
       option.click();

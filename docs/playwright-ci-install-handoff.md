@@ -1,24 +1,22 @@
 # Verify that GitHub Actions can install Showpass Beta on an iOS simulator
 
-In this `showpass-playwright` session, set up and run one GitHub Actions job that installs the exact local Showpass Beta build specified below on an iPhone simulator. Stop once CI verifies the installed bundle ID, version, and build number. App launch, sign-in, and Appium are out of scope.
+In this `showpass-playwright` session, set up and run one GitHub Actions job that installs the packaged Showpass Beta build below on an iPhone simulator. Stop once CI verifies the installed bundle ID, version, and build number. App launch, sign-in, and Appium are out of scope.
 
 ## 1. Check the existing CI setup
 
 Open `.github/workflows/playwright-electron.yml`. Use its `macos-26` runner and its pattern for downloading a private GitHub Release asset, checking its SHA-256, and extracting it with `ditto`. Create a separate workflow for the iOS install check.
 
-## 2. Get the simulator build into CI
+## 2. Make the prepared ZIP available to CI
 
-Package this exact local `.app` on the Mac that holds it. The ZIP preserves the top-level app directory and executable permissions.
+The ZIP is already packaged and verified on the local Mac. Use this exact file.
 
-```sh
-APP_PATH="/Users/christianvaldez/Documents/personal/appium-pof/apps/Showpass-Beta-Simulator-3.7.7-195-8094a26c-recaptcha-18.10.0.app"
-PACKAGE_DIR="$(mktemp -d)"
-ZIP_PATH="$PACKAGE_DIR/${APP_PATH##*/}.zip"
-ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
-shasum -a 256 "$ZIP_PATH"
+```text
+/Users/christianvaldez/Documents/personal/appium-pof/artifacts/ios-app/beta/recaptcha-18.10.0-8094a26c/Showpass-Beta-Simulator-3.7.7-195-8094a26c-recaptcha-18.10.0.zip
 ```
 
-Make this ZIP available to CI using the same private GitHub Release asset convention as the Electron workflow. Record the release tag, ZIP filename, and SHA-256. If the local path is inaccessible from your session, continue preparing the workflow and request a ZIP packaged from this exact bundle. If release access is missing, report the access needed to run the job.
+Expected SHA-256 is `3b9ce6565f67848de28bfafb1211e8d344adc3dd65baffa24684c03e397dcf28`.
+
+The ZIP is ready for upload as a private GitHub Release asset using the same convention as the Electron workflow. Record the release tag and use the existing ZIP filename and checksum as workflow inputs. If the local path is inaccessible from your session, request this exact ZIP. Continue preparing the workflow if the file or release access is pending.
 
 ## 3. Add a manually triggered workflow
 

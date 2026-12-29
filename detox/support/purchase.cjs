@@ -161,11 +161,8 @@ async function selectAddressOption(selector, label) {
   assert.equal(selected, label, `Could not select ${label} in the billing form.`);
 }
 
-/**
- * @param {import('@config/purchase-settings.ts').PurchaseCustomer} customer
- * @param {import('@test-data/purchase-scenario.ts').PurchaseScenario} scenario
- */
-async function preparePublicPurchase(customer, scenario) {
+/** @param {import('@test-data/purchase-scenario.ts').PurchaseScenario} scenario */
+async function openCheckout(scenario) {
   await openEvent(scenario);
   await press('button', buyTickets);
 
@@ -206,7 +203,10 @@ async function preparePublicPurchase(customer, scenario) {
   );
   await waitForCheckout(new URL(scenario.eventUrl).origin);
   await waitForBodyText(expectedCardTotalText(scenario));
+}
 
+/** @param {import('@config/purchase-settings.ts').PurchaseCustomer} customer */
+async function identifyBuyer(customer) {
   if (customer.mode === 'guest') {
     await press(guestCheckoutSelectors.start);
     await fill(guestCheckoutSelectors.name, customer.name, 'the guest name');
@@ -215,21 +215,25 @@ async function preparePublicPurchase(customer, scenario) {
     await press(guestCheckoutSelectors.continue);
     const confirmEmail = await control(guestCheckoutSelectors.confirmEmail);
     await confirmEmail.runScript((/** @type {HTMLButtonElement} */ button) => button.click());
-  } else {
-    const emailLoginButton = await findControl('button', checkoutLoginSelectors.emailOption);
-    const emailField = await findControl(checkoutLoginSelectors.email);
-    if (emailField || emailLoginButton) {
-      if (emailLoginButton && !emailField) await emailLoginButton.tap();
-      await fill(checkoutLoginSelectors.email, customer.email, 'the buyer email');
-      await fill(checkoutLoginSelectors.password, customer.password, 'the buyer password');
-      await press(checkoutLoginSelectors.submit);
-    } else {
-      await press(checkoutLoginSelectors.submit);
-      await submitNativeLogin(customer.email, customer.password);
-      await waitFor(element(eventWebView)).toBeVisible().withTimeout(timeoutMs.customerLogin);
-    }
+    return;
   }
 
+  const emailLoginButton = await findControl('button', checkoutLoginSelectors.emailOption);
+  const emailField = await findControl(checkoutLoginSelectors.email);
+  if (emailField || emailLoginButton) {
+    if (emailLoginButton && !emailField) await emailLoginButton.tap();
+    await fill(checkoutLoginSelectors.email, customer.email, 'the buyer email');
+    await fill(checkoutLoginSelectors.password, customer.password, 'the buyer password');
+    await press(checkoutLoginSelectors.submit);
+  } else {
+    await press(checkoutLoginSelectors.submit);
+    await submitNativeLogin(customer.email, customer.password);
+    await waitFor(element(eventWebView)).toBeVisible().withTimeout(timeoutMs.customerLogin);
+  }
+}
+
+/** @param {import('@test-data/purchase-scenario.ts').PurchaseScenario} scenario */
+async function preparePayment(scenario) {
   await advanceToPayment(
     (previous) =>
       waitForPage(
@@ -301,6 +305,17 @@ async function preparePublicPurchase(customer, scenario) {
   await fill(`${prefix}postal`, address.postal, 'the billing postal code');
 
   await waitForBodyText(`${expectedCardTotalText(scenario)} CAD`);
+}
+
+/**
+ * @param {import('@config/purchase-settings.ts').PurchaseCustomer} customer
+ * @param {import('@test-data/purchase-scenario.ts').PurchaseScenario} scenario
+ */
+async function preparePublicPurchase(customer, scenario) {
+  await openCheckout(scenario);
+  await identifyBuyer(customer);
+  await preparePayment(scenario);
+
   const submit = await control(testId('checkout-summary-complete-transaction'));
   await submit.scrollToView();
   return {

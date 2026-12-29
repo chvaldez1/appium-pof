@@ -1,50 +1,45 @@
-# Verify that GitHub Actions can install Showpass Beta on an iOS simulator
+# iOS simulator CI handoff for showpass-test-automation
 
-In this `showpass-playwright` session, set up and run one GitHub Actions job that installs the packaged Showpass Beta build below on an iPhone simulator. Stop once CI verifies the installed bundle ID, version, and build number. App launch, sign-in, and Appium are out of scope.
+The first CI milestone is to install Showpass Beta on a fresh iPhone simulator and verify the installed app identity. The linked pilot prepared a manual `ios-simulator-install.yml` sample that reports the ARM64 runner, Xcode version, and available runtimes. CI installation remains unverified in that handoff. App launch, sign-in, and mobile E2E runs are later milestones.
 
-## 1. Check the existing CI setup
+## Packaged simulator fixture
 
-Open `.github/workflows/playwright-electron.yml`. Use its `macos-26` runner and its pattern for downloading a private GitHub Release asset, checking its SHA-256, and extracting it with `ditto`. Create a separate workflow for the iOS install check.
+| Field             | Value                                                              |
+| ----------------- | ------------------------------------------------------------------ |
+| GitHub repository | `showpass/showpass-test-automation`                                |
+| Release tag       | `ios-simulator-fixture-3.7.7-195-8094a26c`                         |
+| ZIP               | `Showpass-Beta-Simulator-3.7.7-195-8094a26c-recaptcha-18.10.0.zip` |
+| SHA-256           | `3b9ce6565f67848de28bfafb1211e8d344adc3dd65baffa24684c03e397dcf28` |
+| Frontend commit   | `8094a26c37e1060aada2f0252bb98ae1e6d4e53e`                         |
+| Build tools       | Xcode 27.3 (27C47), ARM64 iOS Simulator SDK 27.3                   |
+| Native reCAPTCHA  | 18.10.0                                                            |
 
-## 2. Make the prepared ZIP available to CI
+The release handoff recorded the uploaded ZIP and verified its digest. Local validation also verified extraction, signature, and the ARM64 simulator executable. [Internal release](https://github.com/showpass/showpass-test-automation/releases/tag/ios-simulator-fixture-3.7.7-195-8094a26c) · [Download and install on a Mac](../apps/README.md#download-the-packaged-beta-app).
 
-The ZIP is already packaged and verified on the local Mac. Use this exact file.
+## CI install checklist
 
-```text
-/Users/christianvaldez/Documents/personal/appium-pof/artifacts/ios-app/beta/recaptcha-18.10.0-8094a26c/Showpass-Beta-Simulator-3.7.7-195-8094a26c-recaptcha-18.10.0.zip
-```
+1. Use a manually triggered job on `macos-26`. Follow the private Release download pattern in the destination repo's `.github/workflows/playwright-electron.yml`. Give the download step read access to repository contents.
+2. Download the named ZIP with `gh release download`, verify its SHA-256 with `shasum -a 256 --check`, and extract it with `ditto -x -k`. Check the app with `codesign --verify --deep --strict`. Use `CFBundleExecutable` from the extracted `Info.plist` to locate the executable, and check it with `file` and `xcrun vtool -arch arm64 -show-build`.
+3. Report `xcodebuild -version` and `xcrun simctl list runtimes`. Create a fresh simulator for an available iOS runtime using `xcrun simctl create`. Use its returned UDID as `IOS_UDID` and the extracted bundle path as `APP_PATH`.
+4. Install the app and read the installed bundle path. Check the three keys in its `Info.plist` with `/usr/libexec/PlistBuddy`.
 
-Expected SHA-256 is `3b9ce6565f67848de28bfafb1211e8d344adc3dd65baffa24684c03e397dcf28`.
+   ```sh
+   xcrun simctl boot "$IOS_UDID"
+   xcrun simctl bootstatus "$IOS_UDID" -b
+   xcrun simctl install "$IOS_UDID" "$APP_PATH"
+   xcrun simctl get_app_container "$IOS_UDID" com.showpass.swift.beta app
+   ```
 
-The ZIP is ready for upload as a private GitHub Release asset using the same convention as the Electron workflow. Record the release tag and use the existing ZIP filename and checksum as workflow inputs. If the local path is inaccessible from your session, request this exact ZIP. Continue preparing the workflow if the file or release access is pending.
+   | Installed field              | Expected value            |
+   | ---------------------------- | ------------------------- |
+   | `CFBundleIdentifier`         | `com.showpass.swift.beta` |
+   | `CFBundleShortVersionString` | `3.7.7`                   |
+   | `CFBundleVersion`            | `195`                     |
 
-## 3. Add a manually triggered workflow
+5. Fail the job if any installed value differs. Record the workflow path, run link, simulator runtime, and installed identity. [GitHub manual workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
 
-Create `.github/workflows/ios-simulator-install.yml` with `workflow_dispatch` and required inputs for `release_tag`, `asset_name`, and `asset_sha256`. Use an ARM64 macOS runner and start with `macos-26`. Give the job read access to repository contents for the Release download.
+## Integrate the mobile harness
 
-## 4. Download and check the app on the runner
+The standalone checkout uses npm lockfiles and runs lint, type checks, offline unit tests, and discovery in its `Mobile QA` workflow. The destination repo uses pnpm. When integrating, add the mobile dependencies and scripts to the destination's pnpm setup and bring over the offline checks. The simulator install pilot only needs macOS tools and GitHub release access.
 
-Download the ZIP with `gh release download`, verify it with `shasum -a 256 --check`, and extract it with `ditto -x -k`. Resolve the path to the extracted `.app`. Read its `CFBundleExecutable` from `Info.plist` and check that the executable is ARM64 and built for iOS Simulator. `file` and `xcrun vtool -show-build` can verify those two properties.
-
-## 5. Boot a fresh simulator and verify the install
-
-Log `xcodebuild -version` and list available runtimes with `xcrun simctl list runtimes`. Choose an available iOS runtime and compatible iPhone device type. Create a fresh simulator with `xcrun simctl create` and use the returned UDID as `IOS_UDID`.
-
-```sh
-xcrun simctl boot "$IOS_UDID"
-xcrun simctl bootstatus "$IOS_UDID" -b
-xcrun simctl install "$IOS_UDID" "$APP_PATH"
-xcrun simctl get_app_container "$IOS_UDID" com.showpass.swift.beta app
-```
-
-Read the `Info.plist` from the installed app path returned by the final command. Log these values and fail the job if any differ.
-
-| Installed field              | Expected value            |
-| ---------------------------- | ------------------------- |
-| `CFBundleIdentifier`         | `com.showpass.swift.beta` |
-| `CFBundleShortVersionString` | `3.7.7`                   |
-| `CFBundleVersion`            | `195`                     |
-
-## 6. Run it and report the result
-
-Once the workflow is available to dispatch, run it with the release tag, ZIP filename, and SHA-256. Wait for CI to finish. Share the workflow path, run link, simulator runtime, and the three installed values. If you’re blocked from dispatching or the job fails, report the exact prerequisite or failing step. [GitHub’s manual workflow documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+Use CI secrets or local environment settings for QA credentials. Keep app bundles, personal simulator IDs, local fixtures, and purchase run artifacts outside source control. See the [scenario setup and recorded local results](testing.md).

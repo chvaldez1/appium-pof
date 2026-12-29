@@ -1,58 +1,76 @@
-# Showpass mobile QA proof of concept
+# Showpass iOS test automation
 
-Five iPhone scenarios run in both Appium and Detox. Appium also covers a full iPad cash purchase.
+This proof of concept tests buyer checkout, sign-in, and the Organizer Dashboard on iPhone simulators using Appium and Detox. Appium also covers iPad cash Point of sale.
 
-| Scenario                                | Appium                            | Detox                              |
-| --------------------------------------- | --------------------------------- | ---------------------------------- |
-| Public ticket purchase as a guest       | `npm run test:public:guest`       | `npm run test:detox:public:guest`  |
-| Public ticket purchase after signing in | `npm run test:public:login`       | `npm run test:detox:public:login`  |
-| Native buyer sign-in                    | `npm run test:login`              | `npm run test:detox:login`         |
-| Organizer Dashboard navigation          | `npm run test:dashboard`          | `npm run test:detox:dashboard`     |
-| Organizer Point of sale ticket purchase | `npm run test:organizer:pos`      | `npm run test:detox:organizer:pos` |
-| iPad Point of sale cash purchase        | `npm run test:organizer:pos:ipad` | —                                  |
+## Set up a new Mac
 
-The purchase commands submit a Beta test-mode payment. The [test guide](docs/testing.md) covers accounts, dry runs, and order recovery.
+1. Use an Apple Silicon Mac with Git, Xcode, and an iOS simulator runtime. Check Xcode with `xcodebuild -version` and `xcrun simctl list runtimes`. Install the pinned Node version from the repository root using [nvm](https://github.com/nvm-sh/nvm).
 
-## First iPhone run
+   ```sh
+   nvm install
+   nvm use
+   npm ci
+   ```
 
-1. Use an Apple Silicon Mac with Xcode and an iOS Simulator runtime. Install the pinned Node version from `.nvmrc` and run `npm ci`.
-2. Add a compatible signed simulator `.app`. The [build guide](apps/README.md) covers both builds, signing, and the Local server setup.
-3. Copy [.env.example](.env.example) to `.env.local` if you need a local config. Set `IOS_UDID` to your iPhone simulator from `xcrun simctl list devices available`.
-4. Run `npm run app:check` to verify the saved bundle and `npm run app:install` to install and open it. Use `npm run app:open` to reopen the installed app.
-5. Install Appium's XCUITest driver once with `npx appium driver install xcuitest` if it is absent from `npx appium driver list --installed`. For Detox, see the [Detox setup](detox/README.md).
+2. [Download the signed Beta simulator build](apps/README.md#download-the-packaged-beta-app) or [build a compatible Beta app from source](apps/README.md#build-beta-from-frontend-source). The download needs GitHub access. Building also needs the frontend checkout, its pinned Node and pnpm versions, Python 3, and Ruby with Bundler.
+3. Copy the settings template on a fresh clone and list available simulators. Set `IOS_UDID` in `.env.local` to the new Mac's iPhone simulator. Keep only the selected simulator booted.
+
+   ```sh
+   cp .env.example .env.local
+   xcrun simctl list devices available
+   ```
+
+4. Check the saved bundle, then install and open it. `app:install` opens Simulator or Device Hub. Use `npm run app:check -- --installed` to check the installed copy or `npm run app:open` to reopen it.
+
+   ```sh
+   npm run app:check
+   npm run app:install
+   ```
+
+5. To try Appium, set `SHOWPASS_CUSTOMER_EMAIL` and `SHOWPASS_CUSTOMER_PASSWORD` for a Beta QA buyer and run `npm run test:login`. It checks that the buyer can sign in and open **Personal info**. Appium and its XCUITest driver are pinned in `package.json`. If Appium reports a missing driver, check `npm exec -- appium driver list --installed` from the root. An `APPIUM_HOME` override can make Appium look outside the repo for drivers. For Detox's extra tools, see the [Detox setup](detox/README.md).
+
+## Run a scenario
+
+Run these commands from the repository root, one simulator test at a time. Purchase commands submit a Beta test-mode payment by default. Start with `npm run test:public:dry-run` to prepare a guest checkout without submitting, or prefix another purchase command with `DRY_RUN=1`. See the [accounts and recovery guide](docs/testing.md).
+
+| Scenario                     | Appium                            | Detox                              |
+| ---------------------------- | --------------------------------- | ---------------------------------- |
+| Guest ticket purchase        | `npm run test:public:guest`       | `npm run test:detox:public:guest`  |
+| Signed-in ticket purchase    | `npm run test:public:login`       | `npm run test:detox:public:login`  |
+| Native buyer sign-in         | `npm run test:login`              | `npm run test:detox:login`         |
+| Organizer Dashboard          | `npm run test:dashboard`          | `npm run test:detox:dashboard`     |
+| iPhone Point of sale by card | `npm run test:organizer:pos`      | `npm run test:detox:organizer:pos` |
+| iPad Point of sale by cash   | `npm run test:organizer:pos:ipad` | —                                  |
 
 ## Choose an environment
 
-`APP_ENV` defaults to `beta`. Shell and CI values take precedence over `.env.local`.
+Set `APP_ENV=beta` or `APP_ENV=local`. Beta is the default, and shell and CI settings take precedence over `.env.local`. Purchase scenarios and recovery are Beta only. The default Beta and Local builds share a bundle ID, so use separate simulators for them.
 
-| Profile | Default simulator bundle             | Site and API                      |
-| ------- | ------------------------------------ | --------------------------------- |
-| Beta    | `apps/Showpass-Beta-Simulator.app`   | `https://beta.showpass.com/`      |
-| Local   | `apps/Showpass-Local-Default-ID.app` | `https://localhost.showpass.com/` |
+| Environment | Default simulator bundle             | Site and API                      |
+| ----------- | ------------------------------------ | --------------------------------- |
+| Beta        | `apps/Showpass-Beta-Simulator.app`   | `https://beta.showpass.com/`      |
+| Local       | `apps/Showpass-Local-Default-ID.app` | `https://localhost.showpass.com/` |
 
-Use `BETA_APP_PATH` or `LOCAL_APP_PATH` to point at an existing bundle elsewhere. Select the correct `IOS_UDID` when switching profiles. The builds share a bundle ID, so keep them on separate simulators.
+Use `BETA_APP_PATH` or `LOCAL_APP_PATH` to override the bundle path. For Local sign-in or Dashboard navigation, see the [Local server setup](apps/README.md#showpass-local).
 
-## Static checks
+## Check changes without a simulator
 
-Run these commands after installing the root dependencies.
+After `npm ci`, run the same checks as the [Mobile QA workflow](.github/workflows/appium.yml).
 
 ```sh
 npm ci --prefix detox --ignore-scripts
-npm run lint
-npm run format:check
-npm run typecheck
+npm run check
 npm run typecheck:detox
-npm run test:discovery
 npm run test:detox:discovery
 ```
 
-The checks cover both spec inventories without starting a simulator, app server, or purchase. Appium's offline unit tests are available separately via `npm run test:unit`.
+`npm run check` runs lint, formatting, the Appium type check and unit tests, and Appium spec discovery. The Detox commands check its JavaScript types and list its specs. These checks need no iOS runtime, Showpass credentials, or payment.
 
-## Repository layout
+## Find your way around
 
-- `appium/` holds WebdriverIO specs, page objects, flows, and unit tests.
-- `detox/` holds the Jest specs, iOS setup, and Detox-specific UI actions.
-- `config/` and `test-data/` hold settings and fixtures shared across runners.
-- `support/purchase/` owns the shared checkout steps, Beta order verification, and recovery artifacts.
+- `appium/tests/` has runnable WebdriverIO specs and offline unit tests. `appium/src/` has page objects, flows, and runner support. Register new E2E specs in `config/specs.ts`.
+- `detox/tests/` has runnable Jest specs. `detox/support/` has its native and WebView actions.
+- `scripts/run-ios-test.ts` selects the scenario and runner and resolves the accounts each needs.
+- `config/` and `test-data/` hold runtime settings and shared fixtures. `support/purchase/` handles payment submission, order verification, and recovery for both runners.
 
-See [AGENTS.md](AGENTS.md) for code boundaries and purchase guardrails.
+See [AGENTS.md](AGENTS.md) for code boundaries and purchase safeguards. The [CI handoff](docs/playwright-ci-install-handoff.md) records the simulator ZIP and what remains to verify in `showpass-test-automation`.

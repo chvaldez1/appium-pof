@@ -1,45 +1,46 @@
-# Showpass apps for an iPhone simulator
+# Showpass iOS simulator builds
 
-This guide creates `apps/Showpass-Beta-Simulator.app` from frontend source. Simulator apps are ignored by Git, so a fresh clone does not contain one. Start with the [repository setup](../README.md#first-iphone-run), then follow these steps if you do not already have a Beta simulator `.app`. This is not the TestFlight binary.
+Use a signed ARM64 simulator `.app` on an Apple Silicon Mac. Git ignores app bundles. For a new laptop, start with the packaged Beta build or follow the source build recipe below. See the [new Mac setup](../README.md#set-up-a-new-mac) for the test harness dependencies.
 
-Use an Apple Silicon Mac with Xcode, an iOS simulator runtime, [nvm](https://github.com/nvm-sh/nvm), Ruby 3.3+ with Bundler, and access to the mobile Beta configuration in `showpass-frontend`. Keep these build commands in one terminal so exported paths remain available.
+## Download the packaged Beta app
 
-## Install and run an already-built app
+The packaged Showpass Beta 3.7.7 (195) build is an internal release asset. You need access to `showpass/showpass-test-automation` and an authenticated GitHub CLI for the commands below. With Homebrew, install the CLI using `brew install gh`. Use `gh auth login` to sign in if needed. [Showpass simulator fixture release](https://github.com/showpass/showpass-test-automation/releases/tag/ios-simulator-fixture-3.7.7-195-8094a26c).
 
-### Showpass Beta
+Run from the test repo root with the default Beta app path empty. If you already have a compatible build at a different path, set `BETA_APP_PATH` and continue to installation.
 
-Set `APP_ENV=beta` and select a simulator with `IOS_UDID`. The default build is `apps/Showpass-Beta-Simulator.app`. Set `BETA_APP_PATH` for a different path. Run `npm run app:install` to install and open it, then choose a command from the [test guide](../docs/testing.md).
-
-The WebKit investigation used a 3.7.7 (195) simulator build from frontend commit `b73f94c397d22c75a7c6267b15b456c587b33880`. On the iOS 26.3 simulator, Google reCAPTCHA iOS SDK 18.9.1 crashed when Login opened. Updating the native SDK to 18.10.0-beta01 let the buyer sign in with Beta’s `enable_mobile_captcha` switch on. That prerelease dependency was specific to the investigation build.
-
-The default Beta simulator app uses frontend commit `3fba4224d33396ff193c9377c8a07e03a845bba4`, Xcode 27.2, and native reCAPTCHA `18.10.0-beta01`. It has the same JavaScript bundle and the same 227 other resolved pod versions as the December 1 build. The December 1 Beta app with reCAPTCHA 18.9.1 is preserved at `apps/Showpass-Beta-Simulator-3.7.7-195-3fba4224d-recaptcha-18.9.1.app`. The earlier WebKit investigation build is preserved at `apps/Showpass-Beta-Simulator-3.7.7-195-webkit-baseline.app`.
-
-### Showpass Local
-
-Showpass Local uses the frontend's iOS Development scheme with display name `Showpass Local` and the default bundle ID `com.showpass.swift.beta`. Use a separate simulator for Showpass Local so it can stay installed alongside Showpass Beta. For a Local run, start Docker's local Showpass proxy and its dependencies, then run these commands in separate terminals from their respective checkouts.
-
-| Checkout            | Command                      |
-| ------------------- | ---------------------------- |
-| `web-app`           | `python manage.py runserver` |
-| `showpass-frontend` | `pnpm next:start`            |
-
-Showpass Local sends API and WebView traffic to `https://localhost.showpass.com/`. Docker's nginx forwards requests to Django on port 8000 and Next.js on port 3000. For a new simulator, add the existing mkcert root that signed the proxy's certificate while that simulator is booted.
-
-```sh
-xcrun simctl keychain "$IOS_UDID" add-root-cert "$(mkcert -CAROOT)/rootCA.pem"
+```bash
+(
+  set -e
+  fixture_dir=$(mktemp -d "${TMPDIR:-/tmp}/showpass-beta.XXXXXX")
+  fixture_name=Showpass-Beta-Simulator-3.7.7-195-8094a26c-recaptcha-18.10.0
+  fixture_sha=3b9ce6565f67848de28bfafb1211e8d344adc3dd65baffa24684c03e397dcf28
+  gh release download ios-simulator-fixture-3.7.7-195-8094a26c \
+    --repo showpass/showpass-test-automation --pattern "$fixture_name.zip" --dir "$fixture_dir"
+  printf '%s  %s\n' "$fixture_sha" "$fixture_dir/$fixture_name.zip" | shasum -a 256 --check
+  ditto -x -k "$fixture_dir/$fixture_name.zip" "$fixture_dir/extracted"
+  codesign --verify --deep --strict "$fixture_dir/extracted/$fixture_name.app"
+  ditto "$fixture_dir/extracted/$fixture_name.app" apps/Showpass-Beta-Simulator.app
+)
 ```
 
-Place the compatible Local build at `apps/Showpass-Local-Default-ID.app` or set `LOCAL_APP_PATH` in `.env.local` to its existing path. Run from this repository.
+## Install the Beta app
+
+Use the pinned Node version and set `IOS_UDID` in `.env.local` to the selected simulator. The install command boots the simulator, installs the app, opens Simulator or Device Hub, and launches Showpass.
 
 ```sh
 nvm use
-APP_ENV=local npm run app:install
-APP_ENV=local npm run app:open
+APP_ENV=beta npm run app:check
+APP_ENV=beta npm run app:install
+APP_ENV=beta npm run app:check -- --installed
 ```
 
-Choose `IOS_UDID` in `.env.local` or the shell. The bundled JavaScript lets this build launch without Metro.
+## Build Beta from frontend source
 
-## 1. Set the build version
+This recipe produces a compatible 3.7.7 (195) simulator app from frontend revision `3fba4224` with native reCAPTCHA `18.10.0-beta01`. Use the release ZIP for the packaged `8094a26c` build with stable reCAPTCHA `18.10.0`. The local build recipe was verified on Apple Silicon with Xcode 27.2.
+
+For the source build, install Python 3 and Ruby 3.3 or later with Bundler. Use `nvm`, Corepack, and the Node and pnpm versions pinned by the frontend checkout. Ensure you have access to `showpass-frontend` and its mobile Beta configuration. `bundle install` installs the mobile Ruby dependencies, including CocoaPods. Run the steps in one shell so the exported paths remain available.
+
+### 1. Read the expected build version
 
 From the Appium repository root:
 
@@ -49,15 +50,15 @@ export MOBILE_VERSION_NUMBER="$(node -p "require('./config/app-build.json').iosB
 export MOBILE_BUILD_NUMBER="$(node -p "require('./config/app-build.json').iosBeta.build")"
 ```
 
-`config/app-build.json` states the expected local Beta version and build. Change it only when testing a different release, and record the frontend commit you build. Matching numbers do not make a source build identical to TestFlight.
+`config/app-build.json` states the expected Beta version and build. Change it when testing a different release and record the frontend commit you built. Record the reCAPTCHA version and the state of `enable_mobile_captcha` when verifying sign-in.
 
-## 2. Build from a fresh frontend checkout
+### 2. Install frontend dependencies
 
-Use a separate, clean frontend checkout. The build sets the Beta version locally and generates native files. The source ref below is the revision used for this simulator build.
+This command creates a separate checkout for the build. The recipe updates the Beta version locally and generates native files there.
 
 ```sh
-git clone --branch develop https://github.com/showpass/showpass-frontend.git ../showpass-frontend
-export FRONTEND_ROOT="${FRONTEND_ROOT:-$(cd ../showpass-frontend && pwd)}"
+git clone https://github.com/showpass/showpass-frontend.git ../showpass-frontend-simulator
+export FRONTEND_ROOT="$(cd ../showpass-frontend-simulator && pwd)"
 cd "$FRONTEND_ROOT"
 export FRONTEND_REVISION=3fba4224d33396ff193c9377c8a07e03a845bba4
 git switch --detach "$FRONTEND_REVISION"
@@ -71,7 +72,9 @@ bundle install
 cd "$FRONTEND_ROOT"
 ```
 
-Set the version/build from the Appium configuration in this disposable frontend checkout, then prepare the Beta JavaScript and iOS dependencies:
+### 3. Prepare the mobile build
+
+Set the Beta version and build in the disposable checkout and prepare the bundled JavaScript and iOS dependencies.
 
 ```sh
 node <<'JS'
@@ -92,6 +95,8 @@ cd packages/mobile
 ```
 
 The Python step applies the native SDK update in the disposable checkout. It verifies the checksums of Google's source and binary archives, pins both native pods, and checks every resolved pod version against the frontend lockfile. Run it after the normal Beta dependency preparation.
+
+### 4. Compile and sign the simulator app
 
 Compile a self-contained Beta simulator app. Keep Xcode signing **enabled** so the executable embeds its Keychain entitlements. The explicit deployment target avoids Xcode 27 failures seen with the frontend's standard Fastlane simulator lane. The small patch below changes a **generated** Pods script. If the generated script differs, inspect it before continuing.
 
@@ -117,20 +122,44 @@ SITE_URL=https://beta.showpass.com/ SHOWPASS_API_URL=https://beta.showpass.com/ 
 export BUILT_APP="$PWD/fastlane/releases/ios/beta-build/Build/Products/Beta-iphonesimulator/mobile.app"
 ```
 
-This direct build was verified on Apple Silicon with Xcode 27. It is for a simulator only; do not use it for a device archive or store upload. The frontend's `pnpm fastlane:ios:sim:beta` is the intended long-term lane, but it failed on Xcode 27 because generated Pods targets declared deployment versions below the SDK minimum.
+Use these signing and build settings only for the simulator. The frontend's `pnpm fastlane:ios:sim:beta` lane failed on Xcode 27 because generated Pods targets declared deployment versions below the SDK minimum.
 
-## 3. Copy the simulator app into this repository
+### 5. Copy and verify the build
 
-After `xcodebuild` succeeds, return to the Appium checkout and save the output under the standard ignored path:
+After `xcodebuild` succeeds, return to the test checkout. Copy to an unused bundle path and set `BETA_APP_PATH` if the default path already contains a build you want to keep.
 
 ```sh
 cd "$APPIUM_ROOT"
 nvm use
 ditto "$BUILT_APP" apps/Showpass-Beta-Simulator.app
 codesign --verify --deep --strict apps/Showpass-Beta-Simulator.app
+APP_ENV=beta npm run app:check
 ```
 
-Continue at [install and run the first test](../README.md#first-iphone-run). Keep the app installed for later runs; rebuilding is only needed when the binary changes.
+Continue to [install the Beta app](#install-the-beta-app). Keep the app installed for future runs of the same build.
+
+## Showpass Local
+
+Showpass Local uses the frontend's iOS Development scheme with display name `Showpass Local` and bundle ID `com.showpass.swift.beta` by default. Use a separate simulator for Local. For a Local run, start Docker's local Showpass proxy and its dependencies, then run these commands in separate terminals from their respective checkouts.
+
+| Checkout            | Command                      |
+| ------------------- | ---------------------------- |
+| `web-app`           | `python manage.py runserver` |
+| `showpass-frontend` | `pnpm next:start`            |
+
+Showpass Local sends API and WebView traffic to `https://localhost.showpass.com/`. Docker's nginx forwards requests to Django on port 8000 and Next.js on port 3000. On the new Mac, use the mkcert root that signed the proxy's certificate. With the Local simulator booted and `IOS_UDID` set in the shell, add the root to that simulator.
+
+```sh
+xcrun simctl keychain "$IOS_UDID" add-root-cert "$(mkcert -CAROOT)/rootCA.pem"
+```
+
+Place a compatible Local build at `apps/Showpass-Local-Default-ID.app` or set `LOCAL_APP_PATH` in `.env.local` to its path. Run from the test repository. The bundled JavaScript lets it launch without Metro.
+
+```sh
+nvm use
+APP_ENV=local npm run app:install
+APP_ENV=local npm run app:open
+```
 
 ## Debugging the app
 

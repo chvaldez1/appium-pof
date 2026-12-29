@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createGuestEmail } from '@data/factories/guest.ts';
 
 export interface AccountValues {
@@ -7,6 +9,28 @@ export interface AccountValues {
   userFirstName?: string;
   userLastName?: string;
   phoneNumber?: string;
+}
+
+export function readPlaywrightAccount(group: 'customers' | 'organizers', name: string): AccountValues {
+  const checkout =
+    process.env.PLAYWRIGHT_REPO_PATH ?? resolve('..', '..', 'Showpass', 'repos', 'showpass-playwright');
+  const usersDirectory = resolve(checkout, 'test-data/users');
+  const groupedFile = resolve(usersDirectory, `${group}.ts`);
+  const fixture = existsSync(groupedFile)
+    ? groupedFile
+    : resolve(checkout, 'fixtures/staticData/venue-users.ts');
+  if (!existsSync(fixture)) {
+    throw new Error(
+      `Could not find the Playwright ${group} fixture. Set PLAYWRIGHT_REPO_PATH or supply the credentials in .env.local.`,
+    );
+  }
+
+  return parsePlaywrightAccount(readFileSync(fixture, 'utf8'), name, () => {
+    const credentials = readFileSync(resolve(usersDirectory, 'credentials.ts'), 'utf8');
+    const password = credentials.match(/^export const TEST_PASSWORD = (["'])([^"'\n]+)\1;?\s*$/m)?.[2];
+    if (!password) throw new Error('Expected a literal TEST_PASSWORD in the Playwright credentials fixture.');
+    return password;
+  });
 }
 
 // Parse literal local fixture values without importing Playwright or executing fixture code.
